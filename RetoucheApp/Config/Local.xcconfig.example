@@ -1,0 +1,10 @@
+// Copy this file to Local.xcconfig (ignored by git) and fill in your team.
+// Signing with a certificate keeps the Screen Recording permission across builds.
+// Your team ID is the OU of your "Apple Development" certificate, in Keychain Access,
+// or in Xcode > Settings > Accounts.
+
+CODE_SIGN_IDENTITY = Apple Development
+DEVELOPMENT_TEAM = ABCDE12345
+
+// Optional: your own bundle identifier.
+// PRODUCT_BUNDLE_IDENTIFIER = com.example.Retouche

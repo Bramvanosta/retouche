@@ -1,0 +1,24 @@
+// Build settings of the Retouche app, for every configuration.
+// Machine-specific values (the signing team) go in Local.xcconfig, which git ignores:
+// copy Local.xcconfig.example to Local.xcconfig.
+
+PRODUCT_NAME = Retouche
+PRODUCT_BUNDLE_IDENTIFIER = app.retouche.Retouche
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
+
+MACOSX_DEPLOYMENT_TARGET = 15.0
+SWIFT_VERSION = 6.0
+
+// No sandbox: the app reads other apps' windows and writes to the shared data folder.
+// The hardened runtime lets it ask browsers for their URL through Apple events (see the entitlements).
+ENABLE_APP_SANDBOX = NO
+ENABLE_HARDENED_RUNTIME = YES
+
+// Without Local.xcconfig, the app is signed ad hoc: it builds anywhere, but macOS forgets
+// the Screen Recording permission after every build. Local.xcconfig signs it with a certificate.
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = -
+DEVELOPMENT_TEAM =
+
+#include? "Local.xcconfig"

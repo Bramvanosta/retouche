@@ -1,0 +1,42 @@
+# The Xcode project of the Retouche app, for XcodeGen (https://github.com/yonaskolb/XcodeGen).
+# Generate it with `xcodegen generate --spec RetoucheApp/project.yml`; it is not versioned.
+# Build settings live in Config/Base.xcconfig, and signing in Config/Local.xcconfig.
+name: Retouche
+
+options:
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+
+packages:
+  RetoucheCore:
+    path: ../Packages/RetoucheCore
+
+targets:
+  Retouche:
+    type: application
+    platform: macOS
+    sources:
+      - path: Retouche
+        excludes:
+          - Info.plist
+    dependencies:
+      - package: RetoucheCore
+    settings:
+      base:
+        INFOPLIST_FILE: Retouche/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Retouche/Retouche.entitlements
+
+schemes:
+  Retouche:
+    build:
+      targets:
+        Retouche: all
+    run:
+      config: Debug
+    archive:
+      config: Release

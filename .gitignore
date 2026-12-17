@@ -4,3 +4,8 @@
 DerivedData/
 xcuserdata/
 *.xcodeproj/project.xcworkspace/
+
+# RetoucheApp: the Xcode project is generated from project.yml; Local.xcconfig holds the signing team.
+RetoucheApp/Retouche.xcodeproj/
+RetoucheApp/Config/Local.xcconfig
+RetoucheApp/build/
