@@ -11,6 +11,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.button?.image = NSImage(systemSymbolName: "pencil.and.scribble", accessibilityDescription: "Retouche")
         statusItem.menu = makeMenu()
         self.statusItem = statusItem
+
+        if !ScreenRecordingPermission.isGranted {
+            showPermission()
+        }
+    }
+
+    func showPermission() {
+        WindowPresenter.shared.show(id: "permission", title: "Retouche") {
+            PermissionView { WindowPresenter.shared.close(id: "permission") }
+        }
     }
 
     private func makeMenu() -> NSMenu {
