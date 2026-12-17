@@ -9,3 +9,7 @@ xcuserdata/
 RetoucheApp/Retouche.xcodeproj/
 RetoucheApp/Config/Local.xcconfig
 RetoucheApp/build/
+
+# RetoucheCore is a library: the apps that use it pin its dependencies (retouche-mcp,
+# the app's Xcode project). Xcode rewrites this file with the app's whole graph.
+Packages/RetoucheCore/Package.resolved
