@@ -151,13 +151,8 @@ struct AddCommand: ParsableCommand {
         let target = try findProject(store: store, context: context)
 
         let captureId = UUID().uuidString.lowercased()
-        let relativePath = CaptureFiles.original(captureId: captureId)
-        let home = RetoucheStore.defaultDirectory()
-        let folder = home.appendingPathComponent(CaptureFiles.folder(captureId: captureId), isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        do {
-            try data.write(to: home.appendingPathComponent(relativePath))
-            let saved = try store.saveCapture(CaptureDraft(
+        let saved = try store.saveCapture(
+            CaptureDraft(
                 id: captureId,
                 projectId: target.id!,
                 context: context,
@@ -165,14 +160,12 @@ struct AddCommand: ParsableCommand {
                 windowHeight: Double(info.height) / scale,
                 scale: scale,
                 generalNote: note,
-                imagePath: relativePath,
+                imagePath: CaptureFiles.original(captureId: captureId),
                 remarks: []
-            ))
-            print("\(saved.remarks[0].id) added to \(target.name).")
-        } catch {
-            try? FileManager.default.removeItem(at: folder)
-            throw error
-        }
+            ),
+            imageData: data
+        )
+        print("\(saved.remarks[0].id) added to \(target.name).")
     }
 
     private func findProject(store: RetoucheStore, context: CaptureContext) throws -> Project {
