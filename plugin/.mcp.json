@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "retouche": {
+      "command": "${RETOUCHE_MCP:-/Applications/Retouche.app/Contents/MacOS/retouche-mcp}",
+      "args": ["--project-dir", "${CLAUDE_PROJECT_DIR}"]
+    }
+  }
+}

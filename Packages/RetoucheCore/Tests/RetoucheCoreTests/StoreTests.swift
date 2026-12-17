@@ -196,6 +196,31 @@ struct StoreTests {
         #expect(counts[.validated] == 0)
     }
 
+    @Test("Summaries carry the capture and the number of comments")
+    func summaries() throws {
+        let first = try saveOne("One")
+        let second = try saveOne("Two")
+        try store.addComment(to: first, by: .user, message: "Also on mobile")
+        try store.addComment(to: first, by: .claude, message: "Looking at the layout")
+        try store.setStatus(of: first, to: .inProgress, by: .claude, message: "Starting")
+
+        let all = try store.summaries(projectKey: "MA")
+        #expect(all.map(\.id) == [first, second])
+        #expect(all.map(\.commentCount) == [2, 0])
+        #expect(all[0].capture.url == "http://localhost:3000/login")
+        #expect(try store.summaries(projectKey: "MA", statuses: [.open]).map(\.id) == [second])
+        #expect(try store.summaries(projectKey: "MA", statuses: [.validated]).isEmpty)
+    }
+
+    @Test("The project of a working directory")
+    func resolveProjectFromDirectory() throws {
+        let inside = URL(fileURLWithPath: "/Users/me/code/myapp/src/components")
+        let resolved = try store.resolveProject(explicit: nil, directory: inside)
+        #expect(resolved.project.key == "MA")
+        #expect(resolved.source == .repository(path: "/Users/me/code/myapp"))
+        #expect(try store.resolveProject(explicit: "ma", directory: nil).source == .explicit)
+    }
+
     @Test("Remark IDs")
     func remarkIDs() {
         #expect(RemarkID("ma-12")?.description == "MA-12")

@@ -1,0 +1,12 @@
+{
+  "name": "retouche",
+  "version": "0.1.0",
+  "description": "The Retouche MCP server and the /retouche command: Claude works through your review remarks and hands each one back for you to check.",
+  "author": {
+    "name": "Retouche contributors"
+  },
+  "homepage": "https://github.com/Bramvanosta/retouche",
+  "repository": "https://github.com/Bramvanosta/retouche",
+  "license": "MIT",
+  "keywords": ["ui", "ux", "design review", "screenshots", "mcp"]
+}

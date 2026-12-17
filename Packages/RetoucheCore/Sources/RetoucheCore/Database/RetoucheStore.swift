@@ -19,6 +19,16 @@ public struct RemarkDetail: Hashable, Sendable {
     public var events: [RemarkEvent]
 }
 
+/// A remark with what a list shows about it.
+public struct RemarkSummary: Hashable, Sendable, Identifiable {
+    public var item: RemarkItem
+    public var capture: Capture
+    public var commentCount: Int
+
+    /// `MA-12`
+    public var id: String { item.id }
+}
+
 /// A remark to save with its capture.
 public struct RemarkDraft: Hashable, Sendable {
     public var shape: Shape
@@ -216,6 +226,11 @@ public final class RetoucheStore: Sendable {
         }
     }
 
+    /// The project for a working directory, or the one named by `explicit`. See `ProjectResolver`.
+    public func resolveProject(explicit: String?, directory: URL?) throws -> ResolvedProject {
+        try ProjectResolver.resolve(explicit: explicit, directory: directory, projects: projects())
+    }
+
     /// The project that the detection rules point to for this capture.
     public func matchProject(for context: CaptureContext) throws -> ProjectMatch? {
         ProjectMatcher.bestMatch(for: context, among: try projects())
@@ -327,24 +342,41 @@ public final class RetoucheStore: Sendable {
         limit: Int? = nil
     ) throws -> [RemarkItem] {
         try writer.read { db in
-            let projects = try Project.fetchAll(db)
-            let keys = Dictionary(uniqueKeysWithValues: projects.compactMap { p in p.id.map { ($0, p.key) } })
-            var request = Remark.order(Column("id"))
-            if let projectKey {
-                let key = projectKey.uppercased()
-                guard let project = projects.first(where: { $0.key == key }) else {
-                    throw StoreError.projectNotFound(key)
+            try Self.fetchItems(db, projectKey: projectKey, statuses: statuses, limit: limit)
+        }
+    }
+
+    /// The remarks, as `remarks(projectKey:statuses:limit:)` lists them, with their capture
+    /// and their number of comments.
+    public func summaries(
+        projectKey: String? = nil,
+        statuses: Set<RemarkStatus>? = nil,
+        limit: Int? = nil
+    ) throws -> [RemarkSummary] {
+        try writer.read { db in
+            let items = try Self.fetchItems(db, projectKey: projectKey, statuses: statuses, limit: limit)
+            guard !items.isEmpty else { return [] }
+            let captureIds = Set(items.map(\.remark.captureId))
+            let captures = try Capture.fetchAll(db, keys: Array(captureIds))
+            let capturesById = Dictionary(uniqueKeysWithValues: captures.map { ($0.id, $0) })
+            let remarkIds = items.compactMap(\.remark.id)
+            let rows = try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT remark_id, COUNT(*) AS n FROM remark_event
+                    WHERE kind = ? AND remark_id IN (\(databaseQuestionMarks(count: remarkIds.count)))
+                    GROUP BY remark_id
+                    """,
+                arguments: [EventKind.comment.rawValue] + StatementArguments(remarkIds)
+            )
+            let counts = Dictionary(uniqueKeysWithValues: rows.map { row in
+                (row["remark_id"] as Int64, row["n"] as Int)
+            })
+            return try items.map { item in
+                guard let capture = capturesById[item.remark.captureId] else {
+                    throw StoreError.remarkNotFound(item.id)
                 }
-                request = request.filter(Column("project_id") == project.id)
-            }
-            if let statuses {
-                request = request.filter(statuses.map(\.rawValue).contains(Column("status")))
-            }
-            if let limit {
-                request = request.limit(limit)
-            }
-            return try request.fetchAll(db).map { remark in
-                RemarkItem(remark: remark, projectKey: keys[remark.projectId] ?? "?")
+                return RemarkSummary(item: item, capture: capture, commentCount: counts[item.remark.id ?? 0] ?? 0)
             }
         }
     }
@@ -443,6 +475,33 @@ public final class RetoucheStore: Sendable {
     }
 
     // MARK: - Internals
+
+    private static func fetchItems(
+        _ db: Database,
+        projectKey: String?,
+        statuses: Set<RemarkStatus>?,
+        limit: Int?
+    ) throws -> [RemarkItem] {
+        let projects = try Project.fetchAll(db)
+        let keys = Dictionary(uniqueKeysWithValues: projects.compactMap { p in p.id.map { ($0, p.key) } })
+        var request = Remark.order(Column("id"))
+        if let projectKey {
+            let key = projectKey.uppercased()
+            guard let project = projects.first(where: { $0.key == key }) else {
+                throw StoreError.projectNotFound(key)
+            }
+            request = request.filter(Column("project_id") == project.id)
+        }
+        if let statuses {
+            request = request.filter(statuses.map(\.rawValue).contains(Column("status")))
+        }
+        if let limit {
+            request = request.limit(limit)
+        }
+        return try request.fetchAll(db).map { remark in
+            RemarkItem(remark: remark, projectKey: keys[remark.projectId] ?? "?")
+        }
+    }
 
     private static func parse(_ id: String) throws -> RemarkID {
         guard let remarkID = RemarkID(id) else { throw StoreError.invalidRemarkID(id) }

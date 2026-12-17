@@ -1,0 +1,14 @@
+{
+  "name": "retouche",
+  "description": "Retouche: UI/UX review remarks, taken on screenshots, for Claude Code to fix.",
+  "owner": {
+    "name": "Retouche contributors"
+  },
+  "plugins": [
+    {
+      "name": "retouche",
+      "source": "./plugin",
+      "description": "The Retouche MCP server and the /retouche command: Claude works through your review remarks and hands each one back for you to check."
+    }
+  ]
+}
