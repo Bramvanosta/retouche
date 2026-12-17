@@ -1,0 +1,110 @@
+import AppKit
+import OSLog
+import RetoucheCore
+
+/// A capture taken, waiting for its note.
+struct PendingCapture: @unchecked Sendable {
+    let id: String
+    let image: CGImage
+    let pngData: Data
+    let context: CaptureContext
+    /// The window's size, in points.
+    let pointSize: CGSize
+    let scale: Double
+    /// When the user pressed the shortcut, to measure the time to save.
+    let startedAt: ContinuousClock.Instant
+}
+
+/// From the shortcut to a capture: picks the window, captures it and reads its context.
+@MainActor
+final class CaptureController {
+    static let logger = Logger(subsystem: "Retouche", category: "capture")
+
+    /// Called with each capture taken.
+    var onCapture: (PendingCapture) -> Void = { _ in }
+    /// Called when the permission is missing.
+    var onMissingPermission: () -> Void = {}
+    /// True while a capture waits for its note: the shortcut then brings it back instead.
+    var isBusy: () -> Bool = { false }
+    var bringBack: () -> Void = {}
+
+    private var isCapturing = false
+
+    /// Must run as soon as the shortcut is pressed, before Retouche shows anything:
+    /// the window to capture is the front window of the app in front at that moment.
+    func start() {
+        let startedAt = ContinuousClock.now
+        if isBusy() {
+            bringBack()
+            return
+        }
+        guard !isCapturing else { return }
+        guard ScreenRecordingPermission.isGranted else {
+            onMissingPermission()
+            return
+        }
+
+        let target: WindowInfo
+        let app: NSRunningApplication?
+        do {
+            app = NSWorkspace.shared.frontmostApplication
+            let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+                as? [[String: Any]] ?? []
+            target = try WindowPicker.pick(
+                from: list.compactMap(WindowInfo.init(dictionary:)),
+                frontmostPID: app?.processIdentifier ?? -1,
+                frontmostAppName: app?.localizedName,
+                ownPID: ProcessInfo.processInfo.processIdentifier
+            )
+        } catch {
+            Self.showError(error)
+            return
+        }
+
+        isCapturing = true
+        let appName = app?.localizedName ?? target.ownerName
+        let bundleId = app?.bundleIdentifier
+        Task {
+            defer { isCapturing = false }
+            do {
+                async let url = BrowserURLReader.url(bundleId: bundleId)
+                let shot = try await ScreenCapturer.capture(windowID: target.id)
+                let png = try ScreenCapturer.pngData(shot.image, scale: shot.scale)
+                let context = CaptureContext(
+                    appName: appName,
+                    bundleId: bundleId,
+                    windowTitle: shot.title.nonEmpty ?? target.name.nonEmpty,
+                    url: await url
+                )
+                Self.logger.info("Captured \(appName ?? "?", privacy: .public) in \(ContinuousClock.now - startedAt, privacy: .public)")
+                onCapture(PendingCapture(
+                    id: UUID().uuidString.lowercased(),
+                    image: shot.image,
+                    pngData: png,
+                    context: context,
+                    pointSize: shot.pointSize,
+                    scale: shot.scale,
+                    startedAt: startedAt
+                ))
+            } catch {
+                Self.showError(error)
+            }
+        }
+    }
+
+    static func showError(_ error: Error) {
+        let alert = NSAlert()
+        alert.messageText = "Retouche could not capture the window"
+        alert.informativeText = error.localizedDescription
+        NSApp.activate()
+        alert.runModal()
+    }
+}
+
+extension Optional where Wrapped == String {
+    /// The text, unless it is missing or blank.
+    var nonEmpty: String? {
+        guard let self, !self.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return self
+    }
+}

@@ -15,6 +15,9 @@ configFiles:
 packages:
   RetoucheCore:
     path: ../Packages/RetoucheCore
+  KeyboardShortcuts:
+    url: https://github.com/sindresorhus/KeyboardShortcuts
+    from: 3.1.0
 
 targets:
   Retouche:
@@ -26,6 +29,7 @@ targets:
           - Info.plist
     dependencies:
       - package: RetoucheCore
+      - package: KeyboardShortcuts
     settings:
       base:
         INFOPLIST_FILE: Retouche/Info.plist

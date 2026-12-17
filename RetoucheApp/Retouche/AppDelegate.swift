@@ -1,16 +1,26 @@
 import AppKit
+import KeyboardShortcuts
 import RetoucheCore
 
 /// The menu bar item and its menu.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
+    private let capture = CaptureController()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = NSImage(systemSymbolName: "pencil.and.scribble", accessibilityDescription: "Retouche")
         statusItem.menu = makeMenu()
         self.statusItem = statusItem
+
+        capture.onMissingPermission = { [weak self] in self?.showPermission() }
+        capture.onCapture = { pending in
+            CaptureController.logger.info("Capture ready: \(pending.pngData.count) bytes, scale \(pending.scale)")
+        }
+        KeyboardShortcuts.onKeyDown(for: .newRemark) { [weak self] in
+            self?.capture.start()
+        }
 
         if !ScreenRecordingPermission.isGranted {
             showPermission()
@@ -25,7 +35,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func makeMenu() -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(menuItem("New Remark", action: #selector(newRemark)))
+        let newRemark = menuItem("New Remark", action: #selector(newRemark))
+        newRemark.setShortcut(for: .newRemark)
+        menu.addItem(newRemark)
         menu.addItem(.separator())
         menu.addItem(menuItem("Settings…", action: #selector(openSettings), key: ","))
         menu.addItem(menuItem("Open Data Folder", action: #selector(openDataFolder)))
@@ -42,7 +54,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Actions
 
-    @objc private func newRemark() {}
+    @objc private func newRemark() {
+        // The menu closes first, so the app in front is the one the user was looking at.
+        DispatchQueue.main.async { [capture] in capture.start() }
+    }
 
     @objc private func openSettings() {
         WindowPresenter.shared.show(id: "settings", title: "Retouche Settings") {
