@@ -9,18 +9,18 @@ A macOS app for UI/UX review with Claude Code: capture a window, annotate it, fi
 | Milestone | Status |
 | --- | --- |
 | 1. Core (`RetoucheCore`) | done |
-| 2. Window capture | to do |
+| 2. Window capture | in review |
 | 3. MCP server and Claude Code plugin | done |
 | 4. Annotation editor | to do |
 | 5. Review window | to do |
 
-Until the app exists, the `retouche` command adds remarks from screenshots and closes the loop from the terminal.
+The app lives in the menu bar: a shortcut captures the window in front, and you file a note on it. Until the annotation editor (milestone 4) and the review window (milestone 5), the `retouche` command closes the loop from the terminal.
 
 ## Layout
 
 ```
 Packages/RetoucheCore/   models, SQLite database, migrations, statuses and transitions, detection rules
-RetoucheApp/             macOS app (milestone 2)
+RetoucheApp/             menu bar app: window capture and note panel (XcodeGen project)
 retouche-mcp/            MCP server (retouche-mcp) and command-line tool (retouche)
 plugin/                  Claude Code plugin: MCP server declaration and the /retouche command
 .claude-plugin/          marketplace, to install the plugin from this repository
@@ -34,9 +34,43 @@ plugin/                  Claude Code plugin: MCP server declaration and the /ret
 
 The app and the MCP server never talk to each other: both read and write the same SQLite database.
 
-## Try it now
+## The app
 
-Milestone 3 works without the app. You need macOS 15 or later and Xcode 26.2 or later (Swift 6.2.3), which the [MCP Swift SDK](https://github.com/modelcontextprotocol/swift-sdk) 1.0 requires.
+### Build it
+
+You need macOS 15 or later, Xcode 26.2 or later, and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`). The Xcode project is generated from `RetoucheApp/project.yml` and is not versioned.
+
+Sign the app with your certificate, so macOS keeps the Screen Recording permission from one build to the next: copy `RetoucheApp/Config/Local.xcconfig.example` to `RetoucheApp/Config/Local.xcconfig` (ignored by git) and put your team ID in it. Without that file, the app is signed ad hoc: it builds, but you grant the permission again after every build.
+
+```bash
+xcodegen generate --spec RetoucheApp/project.yml
+xcodebuild -project RetoucheApp/Retouche.xcodeproj -scheme Retouche -configuration Release \
+  -derivedDataPath RetoucheApp/build build
+```
+
+Or open `RetoucheApp/Retouche.xcodeproj` in Xcode and run the Retouche scheme. The build also compiles `retouche-mcp` and puts it inside the app, in `Retouche.app/Contents/MacOS/retouche-mcp`: the first build takes a few minutes.
+
+Install it in `/Applications`, where the Claude Code plugin looks for the MCP server when `RETOUCHE_MCP` is not set:
+
+```bash
+ditto RetoucheApp/build/Build/Products/Release/Retouche.app /Applications/Retouche.app
+open /Applications/Retouche.app
+```
+
+### Use it
+
+1. At first launch, Retouche asks for the Screen Recording permission: open System Settings, turn on Retouche, come back, and quit and reopen it if macOS asks.
+2. Click the window to review, then press ⌃⌥R, or choose New Remark in the menu bar. Retouche captures that window alone, without its shadow or the cursor, at the full resolution of its display. In Safari, Chrome, Edge, Brave and Arc, it also reads the page's URL; the first time, macOS asks whether Retouche may control the browser. Firefox does not give its URL: the capture keeps the window title.
+3. The panel shows the capture and the project its detection rules point to, else the last project used. Pick another project or create one if needed; Retouche then offers to remember a rule (the URL's host, or the app), so the next capture goes there by itself.
+4. Write the note, then ⌘↩ to save or Esc to cancel. The note becomes one remark on the whole window, and its ID shows next to the menu bar icon for a moment.
+
+Settings holds the shortcut, opening at login, and the projects: their name, repository folder and detection rules. Open Data Folder shows the database and the images.
+
+The window to capture is chosen as soon as you press the shortcut: the app in front, then its front window of normal level. Retouche never captures its own windows.
+
+## From the terminal
+
+The server and the command-line tool also work without the app. You need macOS 15 or later and Xcode 26.2 or later (Swift 6.2.3), which the [MCP Swift SDK](https://github.com/modelcontextprotocol/swift-sdk) 1.0 requires.
 
 Build the server and the command-line tool:
 
@@ -44,7 +78,7 @@ Build the server and the command-line tool:
 cd retouche-mcp && swift build -c release
 ```
 
-Put `retouche-mcp` and `retouche` on your `PATH`, or call them by their full path, `retouche-mcp/.build/release/…`. Then tell the plugin where the server is, in your shell profile; the app will make this step unnecessary:
+Put `retouche-mcp` and `retouche` on your `PATH`, or call them by their full path, `retouche-mcp/.build/release/…`. Then, unless the app is installed in `/Applications`, tell the plugin where the server is, in your shell profile:
 
 ```bash
 export RETOUCHE_MCP="$HOME/path/to/retouche/retouche-mcp/.build/release/retouche-mcp"
@@ -110,6 +144,8 @@ On macOS:
 cd Packages/RetoucheCore && swift test   # Xcode 16 or later
 cd retouche-mcp && swift test            # Xcode 26.2 or later
 ```
+
+The app's logic that does not need the screen (choosing the window from a `CGWindowListCopyWindowInfo` list, the AppleScript for each browser, choosing the project, saving a capture with its image) lives in RetoucheCore and is tested there. The rest of the app is checked by hand.
 
 The `retouche-mcp` tests include an end-to-end run: `retouche` files a remark, an MCP client starts `retouche-mcp` over stdio and takes the remark to `ready_for_review`, then `retouche` validates it.
 
