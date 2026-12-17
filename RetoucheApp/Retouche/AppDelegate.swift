@@ -8,8 +8,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private let capture = CaptureController()
     private let notePanel = NotePanelController()
-    /// Opened at the first capture, so a database problem shows when it matters.
-    private var store: RetoucheStore?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -35,10 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showNotePanel(_ pending: PendingCapture) {
         do {
-            if store == nil {
-                store = try RetoucheStore.openDefault()
-            }
-            notePanel.show(pending, store: store!)
+            notePanel.show(pending, store: try SharedStore.open())
         } catch {
             CaptureController.showError(error)
         }
