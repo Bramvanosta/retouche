@@ -11,6 +11,8 @@ struct PendingCapture: @unchecked Sendable {
     /// The window's size, in points.
     let pointSize: CGSize
     let scale: Double
+    /// The app captured, to give it the focus back when the panel closes.
+    let sourcePID: pid_t?
     /// When the user pressed the shortcut, to measure the time to save.
     let startedAt: ContinuousClock.Instant
 }
@@ -84,6 +86,7 @@ final class CaptureController {
                     context: context,
                     pointSize: shot.pointSize,
                     scale: shot.scale,
+                    sourcePID: app?.processIdentifier,
                     startedAt: startedAt
                 ))
             } catch {

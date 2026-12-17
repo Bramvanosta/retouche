@@ -7,16 +7,22 @@ import RetoucheCore
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private let capture = CaptureController()
+    private let notePanel = NotePanelController()
+    /// Opened at the first capture, so a database problem shows when it matters.
+    private var store: RetoucheStore?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.image = NSImage(systemSymbolName: "pencil.and.scribble", accessibilityDescription: "Retouche")
         statusItem.menu = makeMenu()
         self.statusItem = statusItem
 
         capture.onMissingPermission = { [weak self] in self?.showPermission() }
-        capture.onCapture = { pending in
-            CaptureController.logger.info("Capture ready: \(pending.pngData.count) bytes, scale \(pending.scale)")
+        capture.onCapture = { [weak self] pending in self?.showNotePanel(pending) }
+        capture.isBusy = { [notePanel] in notePanel.isShown }
+        capture.bringBack = { [notePanel] in notePanel.bringToFront() }
+        notePanel.onSave = { [weak self] saved in
+            self?.flash(saved.remarks.map(\.id).joined(separator: ", "))
         }
         KeyboardShortcuts.onKeyDown(for: .newRemark) { [weak self] in
             self?.capture.start()
@@ -24,6 +30,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if !ScreenRecordingPermission.isGranted {
             showPermission()
+        }
+    }
+
+    private func showNotePanel(_ pending: PendingCapture) {
+        do {
+            if store == nil {
+                store = try RetoucheStore.openDefault()
+            }
+            notePanel.show(pending, store: store!)
+        } catch {
+            CaptureController.showError(error)
+        }
+    }
+
+    /// Shows the new remark's ID next to the menu bar icon for a moment.
+    private func flash(_ text: String) {
+        guard let button = statusItem?.button else { return }
+        button.title = " \(text)"
+        button.imagePosition = .imageLeading
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak button] in
+            button?.title = ""
+            button?.imagePosition = .imageOnly
         }
     }
 
