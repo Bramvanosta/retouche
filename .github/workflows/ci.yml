@@ -1,0 +1,74 @@
+# CI: the gate of every pull request, and of main (release.yml ships only a
+# commit of main whose run of this workflow passed).
+#  - core     swift test in Packages/RetoucheCore
+#  - mcp      swift test in retouche-mcp, its end-to-end run included
+#  - app      the app, built as a release builds it (scripts/build-app.sh):
+#             universal, signed ad hoc, every package at its Package.resolved
+#  - scripts  the release scripts' and the workflows' tests (node --test)
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # A new push to a pull request makes its previous run moot; main runs to the end.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # One Xcode, the one releases build with (release.yml).
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+
+jobs:
+  core:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Tests
+        working-directory: Packages/RetoucheCore
+        run: swift test
+
+  mcp:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Tests
+        working-directory: retouche-mcp
+        run: swift test --only-use-versions-from-resolved-file
+
+  app:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: XcodeGen
+        run: bash scripts/install-xcodegen.sh "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+      - name: Build
+        run: bash scripts/build-app.sh
+
+  scripts:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Tests
+        run: node --test "scripts/*.test.mjs"
