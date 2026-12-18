@@ -31,7 +31,7 @@
 	<key>SUFeedURL</key>
 	<string>$(SPARKLE_FEED_URL)</string>
 	<key>SUPublicEDKey</key>
-	<string></string>
+	<string>H9VPJeQWdSPd5SOPNbIxfITfeFgP722QE8Yi0u9dS1c=</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Retouche reads the address of the page you capture in your browser, to file the remark under the right project.</string>
 </dict>
