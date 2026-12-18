@@ -7,6 +7,7 @@ import SwiftUI
 struct AnnotationCanvasView: View {
     @Bindable var model: EditorModel
     @State private var isDragging = false
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         GeometryReader { geometry in
@@ -31,6 +32,7 @@ struct AnnotationCanvasView: View {
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
         .focusable()
+        .focused($isFocused)
         .focusEffectDisabled()
         .onKeyPress(keys: [.delete, .deleteForward]) { _ in
             guard model.canvas.selectedID != nil else { return .ignored }
@@ -54,6 +56,8 @@ struct AnnotationCanvasView: View {
                 if !isDragging {
                     isDragging = true
                     model.canvas.mouseDown(at: point(value.startLocation), width: w, height: h, tool: model.tool)
+                    // A click on a shape selects it: Delete then removes it, not text in a note.
+                    if model.canvas.selectedID != nil { isFocused = true }
                 }
                 model.canvas.mouseDragged(to: point(value.location), width: w, height: h)
             }
