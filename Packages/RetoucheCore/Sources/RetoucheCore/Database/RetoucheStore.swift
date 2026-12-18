@@ -466,6 +466,28 @@ public final class RetoucheStore: Sendable {
         }
     }
 
+    /// The remarks of a capture, by number.
+    public func remarks(captureId: String) throws -> [RemarkItem] {
+        try writer.read { db in
+            guard let capture = try Capture.fetchOne(db, key: captureId),
+                  let project = try Project.fetchOne(db, id: capture.projectId) else { return [] }
+            return try Remark
+                .filter(Column("capture_id") == captureId)
+                .order(Column("number"))
+                .fetchAll(db)
+                .map { RemarkItem(remark: $0, projectKey: project.key) }
+        }
+    }
+
+    /// How many remarks wait for the user: a question to answer, or a fix to check.
+    public func waitingCount() throws -> Int {
+        try writer.read { db in
+            try Remark
+                .filter([RemarkStatus.needsInfo.rawValue, RemarkStatus.readyForReview.rawValue].contains(Column("status")))
+                .fetchCount(db)
+        }
+    }
+
     /// The ID of the latest event. It grows with every change, which is all the app needs
     /// to know when to read the database again.
     public func lastEventID() throws -> Int64 {

@@ -124,3 +124,58 @@ extension Optional where Wrapped == String {
         return trimmed
     }
 }
+
+/// What the user can do with a remark from the app, given its status.
+public struct UserAction: Hashable, Sendable, Identifiable {
+    public enum Kind: String, Hashable, Sendable {
+        /// The fix works: `ready_for_review` → `validated`.
+        case validate
+        /// The fix does not work, or the remark is back: → `open`, with a comment.
+        case reopen
+        /// Answer Claude's question: `needs_info` → `open`, with the answer.
+        case answer
+        /// Put back a remark left in progress: `in_progress` → `open`.
+        case putBack
+        /// Restore a discarded remark: `discarded` → `open`.
+        case restore
+        /// Drop the remark: → `discarded`.
+        case discard
+    }
+
+    public var kind: Kind
+    public var to: RemarkStatus
+    public var message: MessageRequirement
+
+    public var id: Kind { kind }
+
+    /// Label of the button.
+    public var title: String {
+        switch kind {
+        case .validate: "Validate"
+        case .reopen: "Reopen"
+        case .answer: "Answer"
+        case .putBack: "Put Back"
+        case .restore: "Restore"
+        case .discard: "Discard"
+        }
+    }
+}
+
+extension TransitionRules {
+    /// The user's actions on a remark with this status, the main one first.
+    public static func userActions(from status: RemarkStatus) -> [UserAction] {
+        let order: [RemarkStatus] = [.validated, .open, .discarded]
+        return order.compactMap { target in
+            guard target != status, let message = requirement(from: status, to: target, by: .user) else { return nil }
+            let kind: UserAction.Kind = switch (status, target) {
+            case (_, .validated): .validate
+            case (_, .discarded): .discard
+            case (.needsInfo, _): .answer
+            case (.inProgress, _): .putBack
+            case (.discarded, _): .restore
+            default: .reopen
+            }
+            return UserAction(kind: kind, to: target, message: message)
+        }
+    }
+}
