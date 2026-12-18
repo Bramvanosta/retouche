@@ -58,7 +58,7 @@ final class NotePanelController {
             panel.orderOut(nil)
             if let saved {
                 let elapsed = ContinuousClock.now - pending.startedAt
-                CaptureController.logger.info("Saved \(saved.remarks.first?.id ?? "?", privacy: .public) \(elapsed, privacy: .public) after the shortcut")
+                CaptureController.logger.notice("Saved \(saved.remarks.first?.id ?? "?", privacy: .public) \(elapsed, privacy: .public) after the shortcut")
                 self.onSave(saved)
             }
             if let pid = pending.sourcePID {

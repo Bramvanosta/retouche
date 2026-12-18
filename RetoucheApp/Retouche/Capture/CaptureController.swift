@@ -78,7 +78,7 @@ final class CaptureController {
                     windowTitle: shot.title.nonEmpty ?? target.name.nonEmpty,
                     url: await url
                 )
-                Self.logger.info("Captured \(appName ?? "?", privacy: .public) in \(ContinuousClock.now - startedAt, privacy: .public)")
+                Self.logger.notice("Captured \(appName ?? "?", privacy: .public) in \(ContinuousClock.now - startedAt, privacy: .public)")
                 onCapture(PendingCapture(
                     id: UUID().uuidString.lowercased(),
                     image: shot.image,
