@@ -18,7 +18,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "pencil.and.scribble", accessibilityDescription: "Retouche")
+        // A template image: macOS draws it in the menu bar's color, light or dark.
+        let image = NSImage(named: "MenuBarIcon")
+        image?.accessibilityDescription = "Retouche"
+        statusItem.button?.image = image
         statusItem.menu = makeMenu()
         self.statusItem = statusItem
 
