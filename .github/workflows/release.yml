@@ -1,0 +1,461 @@
+# The macOS app and its GitHub release, from a version tag (docs/releasing.md).
+#  - tag push vX.Y.Z                  → release
+#  - tag push vX.Y.Z-rc.N / -beta.N   → pre-release, on the beta update channel
+#
+# The signing keys never share a runner with code from a dependency. On a
+# hosted runner every step of a job runs as the same user, and a process a
+# step leaves behind lives until the job ends: a SwiftPM plugin or a build
+# tool could read the other steps' environment and files, or use an unlocked
+# keychain. So the app is built, then signed on a fresh runner:
+#  - release: the tag is a commit of main whose CI passed; what the `release`
+#    environment holds (each set of secrets all or nothing: a partial set fails
+#    here, before anything is built; scripts/release-preflight.mjs); the
+#    release created as a DRAFT, or edited by a re-run.
+#  - build: XcodeGen, xcodebuild, SwiftPM (scripts/build-app.sh). NO secret, no
+#    environment, contents: read. The app, universal and signed ad hoc, packed
+#    (a tar keeps the links), its sha256 as the job's output, uploaded.
+#  - sign: a fresh runner, `environment: release`. No build tool, no package,
+#    no Homebrew: checkout, Node, the artifact checked against the build job's
+#    sha256, then this repository's scripts only (their imports: Node.js
+#    built-ins; scripts/workflows.test.mjs walks them) and the system's tools:
+#    the Developer ID signature, notarization and stapling, the DMG
+#    (scripts/sign-macos.mjs, the keychain of scripts/ci-keychain.sh), the
+#    update archive's EdDSA signature (scripts/sparkle-eddsa.mjs).
+#  - attach: the signed files on the release (scripts/attach-release.sh, `gh
+#    release upload --clobber`: a re-run replaces what it attached, except an
+#    update the feed already serves), then a build provenance attestation of
+#    each file that ships (`gh attestation verify <file> --repo <owner/name>`).
+#  - publish (a Developer ID build only; otherwise the release stays a draft):
+#    the release made public, the update in the appcast (scripts/appcast.mjs),
+#    then the Homebrew tap, whose failure fails nothing else.
+#
+# Secrets: the `release` environment's (Settings → Environments → release,
+# deployments from v* tags only; docs/releasing.md), each set optional:
+#  - APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY,
+#    APPLE_TEAM_ID, APPLE_API_KEY, APPLE_API_ISSUER, APPLE_API_KEY_P8: sign
+#    and notarize the app; without them nothing is published
+#  - SPARKLE_PRIVATE_KEY: signs the update archive; without it the feed does not move
+#  - HOMEBREW_TAP_DEPLOY_KEY: pushes the casks to Bramvanosta/homebrew-tap
+# The release and the feed use the job's GITHUB_TOKEN, handed only to the
+# steps that call `gh` or publish the update, in jobs that run no build tool.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    # The environment's secrets are only seen as set or not (`secrets.X != ''`).
+    environment: release
+    # Up to 25 minutes waiting for main's CI on the tagged commit.
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      signed: ${{ steps.config.outputs.signed }}
+      updates: ${{ steps.config.outputs.updates }}
+      tap: ${{ steps.config.outputs.tap }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Version
+        id: version
+        # The tag is the version; anything but vX.Y.Z, vX.Y.Z-beta.N or vX.Y.Z-rc.N stops the release here.
+        run: node scripts/version.mjs "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+      - name: On main, with a green CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/check-release-commit.sh "$GITHUB_SHA"
+      - name: What is configured
+        id: config
+        # Presence only: no value of a secret reaches this job.
+        env:
+          HAS_APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE != '' }}
+          HAS_APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD != '' }}
+          HAS_APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY != '' }}
+          HAS_APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID != '' }}
+          HAS_APPLE_API_KEY: ${{ secrets.APPLE_API_KEY != '' }}
+          HAS_APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER != '' }}
+          HAS_APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 != '' }}
+          HAS_SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY != '' }}
+          HAS_HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY != '' }}
+        run: node scripts/release-preflight.mjs --output "$GITHUB_OUTPUT"
+      - name: Release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        # The summary paragraph of the version's CHANGELOG section (the text
+        # the update window shows), then how to install.
+        run: |
+          node --input-type=module > notes.md <<'EOF'
+          import { existsSync, readFileSync } from "node:fs"
+          import { extractNotes } from "./scripts/appcast.mjs"
+
+          const version = process.env.VERSION
+          const { GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_REF_NAME } = process.env
+          const changelog = `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/CHANGELOG.md`
+          const summary = existsSync("CHANGELOG.md")
+            ? extractNotes(readFileSync("CHANGELOG.md", "utf8"), version)
+            : null
+          const beta = version.includes("-")
+          const lines = [
+            ...(summary ? [summary, ""] : []),
+            "## Install",
+            "",
+            "macOS 15 or later, Apple Silicon or Intel: open the `.dmg` and drag Retouche into Applications.",
+            "The app updates itself from then on (Check for Updates… in its menu). The Claude Code plugin",
+            "finds the MCP server inside it, at `/Applications/Retouche.app/Contents/MacOS/retouche-mcp`.",
+            "",
+            "Or with Homebrew:",
+            "",
+            "```bash",
+            `brew install --cask bramvanosta/tap/${beta ? "retouche@beta" : "retouche"}`,
+            "```",
+            "",
+            "Every file is listed in `SHA256SUMS.txt` and has a build provenance attestation:",
+            `\`gh attestation verify <file> --repo ${GITHUB_REPOSITORY}\`.`,
+            `What changed: [CHANGELOG.md](${changelog}).`,
+          ]
+          console.log(lines.join("\n"))
+          EOF
+          cat notes.md
+      - name: Create the release (draft)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          set -eu
+          # A re-run updates the release instead of failing on it, and leaves
+          # it a draft or public as it is.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --title "Retouche $VERSION" \
+              --notes-file notes.md --prerelease="$PRERELEASE"
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "Retouche $VERSION" \
+              --notes-file notes.md --prerelease="$PRERELEASE"
+          fi
+
+  build:
+    needs: release
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      # The Xcode CI tests with (ci.yml).
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: XcodeGen
+        run: bash scripts/install-xcodegen.sh "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+      - name: Build the app
+        # Signed ad hoc (no APPLE_* here); the update feed in Info.plist only
+        # when updates are published. No cache: every package fetched afresh,
+        # at the versions of its Package.resolved.
+        env:
+          UPDATES: ${{ needs.release.outputs.updates }}
+        run: bash scripts/build-app.sh "$GITHUB_REF_NAME"
+      - name: Pack the app
+        id: pack
+        # A tar keeps the app's links and modes; no extended attribute.
+        run: |
+          set -eu
+          A="$RUNNER_TEMP/artifact"
+          rm -rf "$A"
+          mkdir -p "$A"
+          /usr/bin/tar --no-mac-metadata --no-xattrs -czf "$A/retouche-app.tar.gz" \
+            -C RetoucheApp/build/Build/Products/Release Retouche.app
+          echo "sha256=$(shasum -a 256 "$A/retouche-app.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: retouche-unsigned
+          path: ${{ runner.temp }}/artifact/retouche-app.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  sign:
+    needs: [release, build]
+    # A fresh runner that runs this repository's scripts and the system's tools only.
+    runs-on: macos-26
+    environment: release
+    # Two notarizations, each waited for.
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    outputs:
+      sums: ${{ steps.collect.outputs.sums }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Signing material
+        id: material
+        # The certificate into a temporary keychain (the key non-extractable),
+        # the App Store Connect key into a file only this user reads.
+        env:
+          SIGNED: ${{ needs.release.outputs.signed }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          set -eu
+          umask 077
+          S="$RUNNER_TEMP/signing"
+          rm -rf "$S"
+          mkdir -p "$S"
+          if [ "$SIGNED" != true ]; then
+            echo "No Apple set: the app is signed ad hoc"
+            exit 0
+          fi
+          bash scripts/ci-keychain.sh import "$S" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$APPLE_API_KEY_P8" > "$S/AuthKey.p8"
+          echo "api_key_path=$S/AuthKey.p8" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: retouche-unsigned
+          path: ${{ runner.temp }}/artifact
+      - name: The build job's app
+        # The very file the build job packed (its sha256), checked before anything is unpacked.
+        env:
+          SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          set -eu
+          A="$RUNNER_TEMP/artifact/retouche-app.tar.gz"
+          if ! printf '%s\n' "$SHA256" | grep -Eqx '[0-9a-f]{64}'; then
+            echo "::error::the build job gave no sha256 of its app"
+            exit 1
+          fi
+          echo "$SHA256  $A" | shasum -a 256 -c
+          D="$RUNNER_TEMP/unsigned"
+          rm -rf "$D"
+          mkdir -p "$D"
+          /usr/bin/tar -xzf "$A" -C "$D"
+      - name: Sign, notarize, the DMG
+        env:
+          SIGNED: ${{ needs.release.outputs.signed }}
+          UPDATES: ${{ needs.release.outputs.updates }}
+          VERSION: ${{ needs.release.outputs.version }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_PATH: ${{ steps.material.outputs.api_key_path }}
+          APPLE_KEYCHAIN: ${{ steps.material.outputs.keychain }}
+        run: |
+          set -eu
+          set -- --app "$RUNNER_TEMP/unsigned/Retouche.app" --out "$RUNNER_TEMP/out" --version "$VERSION"
+          if [ "$UPDATES" = on ]; then set -- "$@" --update-archive; fi
+          if [ "$SIGNED" = true ]; then
+            node scripts/sign-macos.mjs "$@" --release
+          else
+            unset APPLE_SIGNING_IDENTITY APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH APPLE_KEYCHAIN
+            echo "::warning::An ad hoc build: not signed with a Developer ID, not notarized (no Apple set). The release stays a draft."
+            node scripts/sign-macos.mjs "$@"
+          fi
+      - name: Sign the update archive
+        if: needs.release.outputs.updates == 'on'
+        # The EdDSA key in a 0600 file for this one command, removed after it.
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          set -eu
+          umask 077
+          S="$RUNNER_TEMP/signing"
+          mkdir -p "$S"
+          K="$S/sparkle.key"
+          trap 'rm -f "$K"' EXIT
+          printf '%s\n' "$SPARKLE_PRIVATE_KEY" > "$K"
+          unset SPARKLE_PRIVATE_KEY
+          node scripts/sparkle-eddsa.mjs sign "$RUNNER_TEMP/out/Retouche-$VERSION.zip" --key-file "$K"
+      - name: Collect the files
+        id: collect
+        env:
+          UPDATES: ${{ needs.release.outputs.updates }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          set -eu
+          B="$RUNNER_TEMP/out"
+          O="$RUNNER_TEMP/release"
+          rm -rf "$O"
+          mkdir -p "$O"
+          files="Retouche-$VERSION.dmg"
+          if [ "$UPDATES" = on ]; then files="$files Retouche-$VERSION.zip Retouche-$VERSION.zip.sig"; fi
+          for f in $files; do
+            if [ ! -f "$B/$f" ]; then
+              echo "::error::$f was not made (updates: $UPDATES)"
+              exit 1
+            fi
+            cp "$B/$f" "$O/"
+          done
+          (cd "$O" && shasum -a 256 -- * > SHA256SUMS.txt)
+          cat "$O/SHA256SUMS.txt"
+          echo "sums=$(shasum -a 256 "$O/SHA256SUMS.txt" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: retouche-signed
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - name: Remove the signing material
+        if: always()
+        # The files go even when security fails.
+        run: |
+          status=0
+          bash scripts/ci-keychain.sh delete "$RUNNER_TEMP/signing" || status=$?
+          rm -rf "$RUNNER_TEMP/signing"
+          exit "$status"
+
+  attach:
+    needs: [release, sign]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # The attestations' OIDC token is minted here, in a job that runs no build
+    # tool and holds no signing key, never in the jobs that do.
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: retouche-signed
+          path: ${{ runner.temp }}/release
+      - name: The signing job's files
+        env:
+          SUMS: ${{ needs.sign.outputs.sums }}
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP/release"
+          echo "$SUMS  SHA256SUMS.txt" | shasum -a 256 -c
+          shasum -a 256 -c SHA256SUMS.txt
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/attach-release.sh "$RUNNER_TEMP/release"
+      - name: The files to attest
+        # What ships, as attached (an update the feed already serves included):
+        # the sums attach-release.sh wrote, without the signature.
+        run: |
+          set -eu
+          grep -v '\.sig$' "$RUNNER_TEMP/release/SHA256SUMS.txt" > "$RUNNER_TEMP/subjects.txt"
+          cat "$RUNNER_TEMP/subjects.txt"
+      - name: Attest the build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/subjects.txt
+
+  # Only a Developer ID build is published: without the Apple set, the
+  # release stays a draft and this job does not run.
+  publish:
+    needs: [release, attach]
+    if: needs.release.outputs.signed == 'true'
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ needs.release.outputs.prerelease }}
+        run: |
+          set -eu
+          if [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" != true ]; then
+            echo "already public"; exit 0
+          fi
+          if [ "$PRERELEASE" = true ]; then
+            gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease
+          else
+            gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+          fi
+      # The release is public, so its archive can be downloaded: now the feed
+      # may point at it.
+      - name: Publish the update
+        if: needs.release.outputs.updates == 'on'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/appcast.mjs "$GITHUB_REF_NAME"
+      # Homebrew: `retouche` follows releases, `retouche@beta` every version
+      # (scripts/homebrew-cask.mjs). The deploy key may write to the tap and
+      # nothing else. Last, and its failure fails nothing: the release and the
+      # update are already out.
+      - name: Update the Homebrew tap
+        if: needs.release.outputs.tap == 'on'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAP_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+        run: |
+          set -eu
+          SHA=$(gh release download "$GITHUB_REF_NAME" --pattern SHA256SUMS.txt --output - \
+            | awk '/\.dmg$/ { print $1 }')
+          [ "$(printf '%s\n' "$SHA" | wc -l)" -eq 1 ] && [ -n "$SHA" ] || {
+            echo "expected one .dmg in SHA256SUMS.txt"; exit 1; }
+          K="$RUNNER_TEMP/tap_key"
+          printf '%s\n' "$TAP_KEY" > "$K" && chmod 600 "$K"
+          # GitHub's published host key, pinned rather than trusted on first use.
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$RUNNER_TEMP/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $K -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts"
+          git clone --depth 1 git@github.com:Bramvanosta/homebrew-tap.git "$RUNNER_TEMP/tap"
+          node scripts/homebrew-cask.mjs "$GITHUB_REF_NAME" --sha256 "$SHA" --tap "$RUNNER_TEMP/tap"
+          cd "$RUNNER_TEMP/tap"
+          git add Casks
+          if git diff --cached --quiet; then
+            echo "casks unchanged"; exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "retouche ${GITHUB_REF_NAME#v}"
+          git push
