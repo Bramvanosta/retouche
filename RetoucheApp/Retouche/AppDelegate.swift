@@ -7,7 +7,7 @@ import RetoucheCore
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private let capture = CaptureController()
-    private let notePanel = NotePanelController()
+    private let editor = EditorWindowController()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -16,24 +16,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.statusItem = statusItem
 
         capture.onMissingPermission = { [weak self] in self?.showPermission() }
-        capture.onCapture = { [weak self] pending in self?.showNotePanel(pending) }
-        capture.isBusy = { [notePanel] in notePanel.isShown }
-        capture.bringBack = { [notePanel] in notePanel.bringToFront() }
-        notePanel.onSave = { [weak self] saved in
+        capture.onCapture = { [weak self] pending in self?.showEditor(pending) }
+        capture.isBusy = { [editor] in editor.isShown }
+        capture.bringBack = { [editor] in editor.bringToFront() }
+        editor.onSave = { [weak self] saved in
             self?.flash(saved.remarks.map(\.id).joined(separator: ", "))
         }
         KeyboardShortcuts.onKeyDown(for: .newRemark) { [weak self] in
             self?.capture.start()
         }
 
+        #if DEBUG
+        DemoCapture.showIfRequested(in: editor)
+        if ProcessInfo.processInfo.environment["RETOUCHE_DEMO_OFFSCREEN"] == "1" { return }
+        #endif
         if !ScreenRecordingPermission.isGranted {
             showPermission()
         }
     }
 
-    private func showNotePanel(_ pending: PendingCapture) {
+    private func showEditor(_ pending: PendingCapture) {
         do {
-            notePanel.show(pending, store: try SharedStore.open())
+            editor.show(pending, store: try SharedStore.open())
         } catch {
             CaptureController.showError(error)
         }

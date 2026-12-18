@@ -71,7 +71,7 @@ final class CaptureController {
             do {
                 async let url = BrowserURLReader.url(bundleId: bundleId)
                 let shot = try await ScreenCapturer.capture(windowID: target.id)
-                let png = try ScreenCapturer.pngData(shot.image, scale: shot.scale)
+                let png = try AnnotationRenderer.pngData(shot.image, scale: shot.scale)
                 let context = CaptureContext(
                     appName: appName,
                     bundleId: bundleId,
