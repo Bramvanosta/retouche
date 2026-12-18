@@ -151,7 +151,7 @@ struct EditorView: View {
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(width: 22, height: 22)
-                        .background(Circle().fill(AnnotationCanvasView.accent))
+                        .background(Circle().fill(ShapeDrawing.accent))
                         .padding(.top, 3)
                     TextField("What is wrong here", text: $item.note, axis: .vertical)
                         .lineLimit(1...6)

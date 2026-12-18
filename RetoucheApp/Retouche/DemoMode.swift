@@ -2,14 +2,32 @@
 import AppKit
 import ImageIO
 import RetoucheCore
+import SwiftUI
 
-/// Debug builds only: opens the editor on an image file instead of a capture, to look at the editor
-/// without Screen Recording. Set `RETOUCHE_DEMO_CAPTURE` to a PNG file, and optionally
+/// Debug builds only: opens the editor on an image file instead of a capture, or the review window,
+/// to look at them without Screen Recording. Set `RETOUCHE_DEMO_CAPTURE` to a PNG file, and optionally
 /// `RETOUCHE_DEMO_SHAPES` to a JSON array of shapes (`[{"type":"pin","x":0.5,"y":0.5}]`) and
 /// `RETOUCHE_DEMO_OFFSCREEN=1` to keep the window off the screens and the app in the background.
 /// Use it with `RETOUCHE_HOME`, so it does not touch your data.
 @MainActor
-enum DemoCapture {
+enum DemoMode {
+    /// `RETOUCHE_DEMO_REVIEW=MA-1` opens the review window on that remark, off the screens, in the background.
+    static func showReviewIfRequested(_ model: ReviewModel) {
+        guard let id = ProcessInfo.processInfo.environment["RETOUCHE_DEMO_REVIEW"] else { return }
+        let window = NSWindow(contentViewController: NSHostingController(rootView: ReviewView(model: model)))
+        window.styleMask = [.titled, .closable, .resizable]
+        window.title = "Retouche Review"
+        window.setContentSize(NSSize(width: 1280, height: 820))
+        window.setFrameOrigin(NSPoint(x: -20000, y: 0))
+        window.isReleasedWhenClosed = false
+        window.orderFrontRegardless()
+        model.reveal(id)
+        demoWindow = window
+        print("Demo window \(window.windowNumber)")
+    }
+
+    private static var demoWindow: NSWindow?
+
     static func showIfRequested(in editor: EditorWindowController) {
         let environment = ProcessInfo.processInfo.environment
         guard let path = environment["RETOUCHE_DEMO_CAPTURE"],

@@ -1,0 +1,376 @@
+import AppKit
+import RetoucheCore
+import SwiftUI
+
+/// The review window: what waits for you, the remarks of each project, and the remark shown,
+/// with its capture, its history and what you can do with it.
+struct ReviewView: View {
+    @Bindable var model: ReviewModel
+
+    var body: some View {
+        NavigationSplitView {
+            sidebar
+                .navigationSplitViewColumnWidth(min: 180, ideal: 210)
+        } content: {
+            list
+                .navigationSplitViewColumnWidth(min: 260, ideal: 320)
+        } detail: {
+            if let shown = model.shown {
+                RemarkDetailView(model: model, shown: shown)
+                    .id(shown.detail.item.id)
+            } else {
+                Text(model.summaries.isEmpty ? "Nothing here" : "Select a remark")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .frame(minWidth: 1000, minHeight: 620)
+        .onAppear { model.start() }
+        .onDisappear { model.stop() }
+    }
+
+    private var sidebar: some View {
+        List(selection: Binding(get: { model.source }, set: { model.source = $0 ?? .waiting })) {
+            Label("Waiting for You", systemImage: "tray")
+                .badge(model.waitingCount)
+                .tag(ReviewModel.Source.waiting)
+            Section("Projects") {
+                ForEach(model.projects) { project in
+                    Label(project.name, systemImage: "folder")
+                        .badge(model.activeCounts[project.key] ?? 0)
+                        .help(project.repoPath ?? project.key)
+                        .tag(ReviewModel.Source.project(project.key))
+                }
+            }
+        }
+        .listStyle(.sidebar)
+    }
+
+    private var list: some View {
+        VStack(spacing: 0) {
+            if case .project = model.source {
+                Picker("Show", selection: $model.scope) {
+                    ForEach(ReviewModel.Scope.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .padding(8)
+                Divider()
+            }
+            List(model.summaries, selection: $model.selectedID) { summary in
+                RemarkRow(summary: summary).tag(summary.id)
+            }
+            .overlay {
+                if model.summaries.isEmpty {
+                    Text(model.source == .waiting ? "Nothing waits for you." : "No remark.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
+
+/// A remark in the list: its ID and status, its note, where it was taken.
+private struct RemarkRow: View {
+    let summary: RemarkSummary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack {
+                Text(summary.id).font(.system(.body, design: .monospaced)).fontWeight(.semibold)
+                StatusBadge(status: summary.item.remark.status)
+                Spacer()
+                if summary.commentCount > 0 {
+                    Label("\(summary.commentCount)", systemImage: "text.bubble")
+                        .labelStyle(.titleAndIcon)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Text(summary.item.remark.note)
+                .lineLimit(2)
+            Text(place)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .padding(.vertical, 3)
+    }
+
+    private var place: String {
+        let capture = summary.capture
+        let where_ = [capture.appName, capture.url ?? capture.windowTitle].compactMap { $0 }.joined(separator: " · ")
+        let when = summary.item.remark.updatedAt.formatted(.relative(presentation: .named))
+        return where_.isEmpty ? when : "\(where_) · \(when)"
+    }
+}
+
+struct StatusBadge: View {
+    let status: RemarkStatus
+
+    var body: some View {
+        Text(status.label)
+            .font(.caption.weight(.medium))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 1)
+            .foregroundStyle(color)
+            .background(color.opacity(0.15), in: Capsule())
+    }
+
+    private var color: Color {
+        switch status {
+        case .open: .gray
+        case .inProgress: .orange
+        case .needsInfo: .purple
+        case .readyForReview: .blue
+        case .validated: .green
+        case .discarded: .secondary
+        }
+    }
+}
+
+/// One remark: the capture with its shape, the note, the context, the history, the actions.
+private struct RemarkDetailView: View {
+    let model: ReviewModel
+    let shown: ReviewModel.Shown
+    @State private var message = ""
+
+    private var detail: RemarkDetail { shown.detail }
+    private var remark: Remark { detail.item.remark }
+    private var actions: [UserAction] { TransitionRules.userActions(from: remark.status) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    header
+                    CaptureWithShapes(shown: shown)
+                        .onTapGesture(count: 2) { model.openImage() }
+                        .contextMenu {
+                            Button("Open Capture") { model.openImage() }
+                            Button("Show in Finder") { model.revealImage() }
+                        }
+                    Text(remark.note)
+                        .font(.title3)
+                        .textSelection(.enabled)
+                    if let generalNote = detail.capture.generalNote, generalNote != remark.note {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Context").font(.headline)
+                            Text(generalNote).textSelection(.enabled)
+                        }
+                    }
+                    contextGrid
+                    history
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Divider()
+            actionBar
+                .padding(12)
+        }
+    }
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(detail.item.id)
+                .font(.system(.title, design: .monospaced))
+                .fontWeight(.bold)
+                .textSelection(.enabled)
+            StatusBadge(status: remark.status)
+            Spacer()
+            Button {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString("/retouche \(detail.item.id)", forType: .string)
+            } label: {
+                Label("Copy /retouche \(detail.item.id)", systemImage: "doc.on.doc")
+            }
+            .help("Paste it in Claude Code to work on this remark")
+        }
+    }
+
+    private var contextGrid: some View {
+        let capture = detail.capture
+        return Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
+            if let app = capture.appName {
+                row("App", Text(app))
+            }
+            if let url = capture.url {
+                if let link = URL(string: url), link.scheme != nil {
+                    row("URL", Link(url, destination: link))
+                } else {
+                    row("URL", Text(url))
+                }
+            }
+            if let title = capture.windowTitle {
+                row("Window", Text(title))
+            }
+            row("Size", Text("\(Int(capture.windowWidth))×\(Int(capture.windowHeight)) pt @\(capture.scale.formatted())x"))
+            row("Taken", Text(capture.createdAt.formatted(date: .abbreviated, time: .shortened)))
+        }
+        .font(.callout)
+    }
+
+    private func row(_ label: String, _ value: some View) -> some View {
+        GridRow {
+            Text(label).foregroundStyle(.secondary)
+            value.lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+        }
+    }
+
+    private var history: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("History").font(.headline)
+            ForEach(detail.events) { event in
+                EventRow(event: event)
+            }
+        }
+    }
+
+    // MARK: - Actions
+
+    private var placeholder: String {
+        switch remark.status {
+        case .needsInfo: "Your answer to Claude's question"
+        case .readyForReview: "What still does not work, to reopen it"
+        case .validated: "Why it needs work again"
+        default: "A comment"
+        }
+    }
+
+    private var actionBar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let error = model.errorMessage {
+                Text(error).foregroundStyle(.red).font(.callout)
+            }
+            TextField(placeholder, text: $message, axis: .vertical)
+                .lineLimit(2...5)
+                .textFieldStyle(.roundedBorder)
+            HStack {
+                Button("Comment") {
+                    model.comment(message)
+                    message = ""
+                }
+                .disabled(trimmed.isEmpty)
+                Spacer()
+                ForEach(Array(actions.reversed())) { action in
+                    let button = Button(action.title, role: action.kind == .discard ? .destructive : nil) {
+                        model.perform(action, message: message)
+                        message = ""
+                    }
+                    .disabled(action.message == .required && trimmed.isEmpty)
+                    if action.id == actions.first?.id {
+                        button.buttonStyle(.borderedProminent)
+                    } else {
+                        button
+                    }
+                }
+            }
+        }
+    }
+
+    private var trimmed: String {
+        message.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+/// The capture, this remark's shape drawn, the others of the same capture faded.
+private struct CaptureWithShapes: View {
+    let shown: ReviewModel.Shown
+
+    var body: some View {
+        if let image = shown.image {
+            Image(nsImage: image)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                .overlay {
+                    Canvas { context, size in
+                        for sibling in shown.siblings {
+                            let remark = sibling.remark
+                            var layer = context
+                            if remark.id != shown.detail.item.remark.id {
+                                layer.opacity = AnnotationStyle.fadedOpacity
+                            }
+                            ShapeDrawing.draw(
+                                remark.shape.layout(width: size.width, height: size.height),
+                                number: remark.number, selected: false, in: &layer
+                            )
+                        }
+                    }
+                    .allowsHitTesting(false)
+                }
+                .frame(maxHeight: 420)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+                .help("Double-click to open the capture")
+        } else {
+            Text("The capture's image is missing.")
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, minHeight: 120)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+        }
+    }
+}
+
+/// One entry of the history.
+private struct EventRow: View {
+    let event: RemarkEvent
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: event.author == .claude ? "sparkle" : "person.fill")
+                .foregroundStyle(event.author == .claude ? .orange : .secondary)
+                .frame(width: 18)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(title).fontWeight(.medium)
+                    Text(event.createdAt.formatted(.relative(presentation: .named)))
+                        .foregroundStyle(.secondary)
+                        .font(.caption)
+                }
+                if let body = event.body {
+                    Text(body).textSelection(.enabled)
+                }
+                if let files = event.files, !files.isEmpty {
+                    VStack(alignment: .leading, spacing: 1) {
+                        ForEach(files, id: \.self) { file in
+                            Text(file).font(.system(.caption, design: .monospaced))
+                        }
+                    }
+                    .textSelection(.enabled)
+                }
+                if let commit = event.commitSha {
+                    Text("Commit \(String(commit.prefix(12)))")
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
+            }
+        }
+    }
+
+    private var title: String {
+        let who = event.author == .claude ? "Claude" : "You"
+        switch event.kind {
+        case .created:
+            return "\(who) created it"
+        case .comment:
+            return "\(who) commented"
+        case .statusChange:
+            guard let to = event.toStatus else { return who }
+            switch (event.author, to) {
+            case (.claude, .inProgress): return "Claude took it"
+            case (.claude, .needsInfo): return "Claude asked a question"
+            case (.claude, .readyForReview): return "Claude fixed it"
+            case (.claude, .open): return "Claude gave it back"
+            case (.user, .validated): return "You validated it"
+            case (.user, .discarded): return "You discarded it"
+            case (.user, .open) where event.fromStatus == .needsInfo: return "You answered"
+            case (.user, .open): return "You reopened it"
+            default: return "\(who): \(to.label)"
+            }
+        }
+    }
+}

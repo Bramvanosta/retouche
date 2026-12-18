@@ -4,10 +4,16 @@ import RetoucheCore
 
 /// The menu bar item and its menu.
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private let capture = CaptureController()
     private let editor = EditorWindowController()
+    private let review = ReviewModel()
+    private var reviewItem: NSMenuItem?
+    /// Remarks with a question to answer or a fix to check, next to the menu bar icon.
+    private var waitingCount = 0
+    private var flashText: String?
+    private var waitingTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -25,9 +31,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         KeyboardShortcuts.onKeyDown(for: .newRemark) { [weak self] in
             self?.capture.start()
         }
+        updateWaitingCount()
+        waitingTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateWaitingCount() }
+        }
 
         #if DEBUG
-        DemoCapture.showIfRequested(in: editor)
+        DemoMode.showIfRequested(in: editor)
+        DemoMode.showReviewIfRequested(review)
         if ProcessInfo.processInfo.environment["RETOUCHE_DEMO_OFFSCREEN"] == "1" { return }
         #endif
         if !ScreenRecordingPermission.isGranted {
@@ -45,13 +56,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Shows the new remark's ID next to the menu bar icon for a moment.
     private func flash(_ text: String) {
-        guard let button = statusItem?.button else { return }
-        button.title = " \(text)"
-        button.imagePosition = .imageLeading
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak button] in
-            button?.title = ""
-            button?.imagePosition = .imageOnly
+        flashText = text
+        updateButton()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard self?.flashText == text else { return }
+            self?.flashText = nil
+            self?.updateButton()
         }
+    }
+
+    private func updateWaitingCount() {
+        let count = (try? SharedStore.open().waitingCount()) ?? 0
+        guard count != waitingCount else { return }
+        waitingCount = count
+        updateButton()
+    }
+
+    private func updateButton() {
+        guard let button = statusItem?.button else { return }
+        let text = flashText ?? (waitingCount > 0 ? "\(waitingCount)" : nil)
+        button.title = text.map { " \($0)" } ?? ""
+        button.imagePosition = text == nil ? .imageOnly : .imageLeading
+        button.toolTip = waitingCount > 0 ? "\(waitingCount) remarks wait for you" : "Retouche"
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        reviewItem?.title = waitingCount > 0 ? "Review (\(waitingCount) waiting)…" : "Review…"
     }
 
     func showPermission() {
@@ -62,9 +92,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func makeMenu() -> NSMenu {
         let menu = NSMenu()
+        menu.delegate = self
         let newRemark = menuItem("New Remark", action: #selector(newRemark))
         newRemark.setShortcut(for: .newRemark)
         menu.addItem(newRemark)
+        let reviewItem = menuItem("Review…", action: #selector(openReview), key: "r")
+        menu.addItem(reviewItem)
+        self.reviewItem = reviewItem
         menu.addItem(.separator())
         menu.addItem(menuItem("Settings…", action: #selector(openSettings), key: ","))
         menu.addItem(menuItem("Open Data Folder", action: #selector(openDataFolder)))
@@ -84,6 +118,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func newRemark() {
         // The menu closes first, so the app in front is the one the user was looking at.
         DispatchQueue.main.async { [capture] in capture.start() }
+    }
+
+    @objc private func openReview() {
+        WindowPresenter.shared.show(id: "review", title: "Retouche Review", resizable: true) { [review] in
+            ReviewView(model: review)
+        }
     }
 
     @objc private func openSettings() {
