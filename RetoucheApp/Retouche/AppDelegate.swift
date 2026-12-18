@@ -10,7 +10,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let editor = EditorWindowController()
     private let review = ReviewModel()
     private let updater = Updater()
-    private var reviewItem: NSMenuItem?
     /// Remarks with a question to answer or a fix to check, next to the menu bar icon.
     private var waitingCount = 0
     private var flashText: String?
@@ -43,6 +42,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         #if DEBUG
         DemoMode.showIfRequested(in: editor)
         DemoMode.showReviewIfRequested(review)
+        DemoMode.showSettingsIfRequested()
+        if ProcessInfo.processInfo.environment["RETOUCHE_DEMO_MENU"] == "1", let menu = statusItem.menu {
+            // Prints the menu bar menu as it opens, waiting remarks included.
+            menuNeedsUpdate(menu)
+            for item in menu.items {
+                print(item.isSeparatorItem ? "—" : [item.title, item.subtitle, item.image?.name()].compactMap { $0 }.joined(separator: " | "))
+            }
+            fflush(stdout)
+        }
         if ProcessInfo.processInfo.environment["RETOUCHE_DEMO_OFFSCREEN"] == "1" { return }
         #endif
         if !ScreenRecordingPermission.isGranted {
@@ -84,8 +92,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         button.toolTip = waitingCount > 0 ? "\(waitingCount) remarks wait for you" : "Retouche"
     }
 
+    /// The remarks that wait for the user, at the top of the menu, read again each time it opens.
     func menuNeedsUpdate(_ menu: NSMenu) {
-        reviewItem?.title = waitingCount > 0 ? "Review (\(waitingCount) waiting)…" : "Review…"
+        for item in menu.items where item.tag == Self.waitingTag {
+            menu.removeItem(item)
+        }
+        let waiting = ((try? SharedStore.open().summaries(statuses: [.needsInfo, .readyForReview])) ?? [])
+            .sorted { $0.item.remark.updatedAt > $1.item.remark.updatedAt }
+        guard !waiting.isEmpty else { return }
+
+        var items = [NSMenuItem.sectionHeader(title: "Waiting for You")]
+        for summary in waiting.prefix(Self.waitingShown) {
+            let remark = summary.item.remark
+            let item = menuItem(Self.shortened(remark.note), action: #selector(openRemark(_:)))
+            item.subtitle = "\(summary.id) · \(remark.status.label) · \(remark.updatedAt.formatted(.relative(presentation: .named)))"
+            item.image = NSImage(
+                systemSymbolName: remark.status == .needsInfo ? "questionmark.bubble" : "checkmark.circle",
+                accessibilityDescription: remark.status.label
+            )
+            item.representedObject = summary.id
+            items.append(item)
+        }
+        if waiting.count > Self.waitingShown {
+            items.append(menuItem("Show All \(waiting.count)…", action: #selector(openWaiting)))
+        }
+        items.append(.separator())
+        for (index, item) in items.enumerated() {
+            item.tag = Self.waitingTag
+            menu.insertItem(item, at: index)
+        }
+    }
+
+    private static let waitingTag = 1
+    private static let waitingShown = 5
+
+    private static func shortened(_ note: String) -> String {
+        let line = note.split(whereSeparator: \.isNewline).first.map(String.init) ?? note
+        return line.count > 60 ? line.prefix(59) + "…" : line
     }
 
     func showPermission() {
@@ -97,24 +140,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func makeMenu() -> NSMenu {
         let menu = NSMenu()
         menu.delegate = self
-        let newRemark = menuItem("New Remark", action: #selector(newRemark))
+        let newRemark = menuItem("New Remark", action: #selector(newRemark), image: "camera.viewfinder")
         newRemark.setShortcut(for: .newRemark)
         menu.addItem(newRemark)
-        let reviewItem = menuItem("Review…", action: #selector(openReview), key: "r")
-        menu.addItem(reviewItem)
-        self.reviewItem = reviewItem
+        menu.addItem(menuItem("Review…", action: #selector(openReview), key: "r", image: "tray.full"))
         menu.addItem(.separator())
-        menu.addItem(menuItem("Settings…", action: #selector(openSettings), key: ","))
-        menu.addItem(updater.menuItem())
-        menu.addItem(menuItem("Open Data Folder", action: #selector(openDataFolder)))
+        menu.addItem(menuItem("Settings…", action: #selector(openSettings), key: ",", image: "gearshape"))
+        let updates = updater.menuItem()
+        updates.image = NSImage(systemSymbolName: "arrow.triangle.2.circlepath", accessibilityDescription: nil)
+        menu.addItem(updates)
+        menu.addItem(menuItem("Open Data Folder", action: #selector(openDataFolder), image: "folder"))
         menu.addItem(.separator())
         menu.addItem(menuItem("Quit Retouche", action: #selector(quit), key: "q"))
         return menu
     }
 
-    private func menuItem(_ title: String, action: Selector, key: String = "") -> NSMenuItem {
+    private func menuItem(_ title: String, action: Selector, key: String = "", image: String? = nil) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
         item.target = self
+        if let image { item.image = NSImage(systemSymbolName: image, accessibilityDescription: nil) }
         return item
     }
 
@@ -126,15 +170,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openReview() {
-        WindowPresenter.shared.show(id: "review", title: "Retouche Review", resizable: true) { [review] in
+        WindowPresenter.shared.show(id: "review", title: "Review", resizable: true, toolbar: true) { [review] in
             ReviewView(model: review)
         }
     }
 
+    @objc private func openRemark(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        openReview()
+        review.revealWaiting(id)
+    }
+
+    @objc private func openWaiting() {
+        openReview()
+        review.source = .waiting
+    }
+
     @objc private func openSettings() {
-        WindowPresenter.shared.show(id: "settings", title: "Retouche Settings") {
-            SettingsView()
-        }
+        WindowPresenter.shared.show(id: "settings", window: SettingsWindow.make)
     }
 
     @objc private func openDataFolder() {

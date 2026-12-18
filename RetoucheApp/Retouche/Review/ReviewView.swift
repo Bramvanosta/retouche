@@ -19,11 +19,13 @@ struct ReviewView: View {
                 RemarkDetailView(model: model, shown: shown)
                     .id(shown.detail.item.id)
             } else {
-                Text(model.summaries.isEmpty ? "Nothing here" : "Select a remark")
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                ContentUnavailableView(model.summaries.isEmpty ? "Nothing Here" : "No Remark Selected",
+                                       systemImage: "rectangle.and.pencil.and.ellipsis")
             }
         }
+        .navigationTitle(model.sourceTitle)
+        .navigationSubtitle(model.summaries.count == 1 ? "1 remark" : "\(model.summaries.count) remarks")
+        .searchable(text: $model.searchText, prompt: "ID or note")
         .frame(minWidth: 1000, minHeight: 620)
         .onAppear { model.start() }
         .onDisappear { model.stop() }
@@ -47,23 +49,29 @@ struct ReviewView: View {
     }
 
     private var list: some View {
-        VStack(spacing: 0) {
-            if case .project = model.source {
-                Picker("Show", selection: $model.scope) {
-                    ForEach(ReviewModel.Scope.allCases) { Text($0.rawValue).tag($0) }
+        List(model.summaries, selection: $model.selectedID) { summary in
+            RemarkRow(summary: summary).tag(summary.id)
+        }
+        .overlay {
+            if model.summaries.isEmpty {
+                if !model.searchText.isEmpty {
+                    ContentUnavailableView.search(text: model.searchText)
+                } else if model.source == .waiting {
+                    ContentUnavailableView("Nothing Waits for You", systemImage: "checkmark.circle",
+                                           description: Text("Questions from Claude and fixes to check show up here."))
+                } else {
+                    ContentUnavailableView("No Remarks", systemImage: "tray")
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .padding(8)
-                Divider()
             }
-            List(model.summaries, selection: $model.selectedID) { summary in
-                RemarkRow(summary: summary).tag(summary.id)
-            }
-            .overlay {
-                if model.summaries.isEmpty {
-                    Text(model.source == .waiting ? "Nothing waits for you." : "No remark.")
-                        .foregroundStyle(.secondary)
+        }
+        .toolbar {
+            if case .project = model.source {
+                ToolbarItem {
+                    Picker("Show", selection: $model.scope) {
+                        ForEach(ReviewModel.Scope.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .help("Which remarks of the project to show")
                 }
             }
         }
@@ -166,9 +174,28 @@ private struct RemarkDetailView: View {
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Divider()
             actionBar
-                .padding(12)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .background(.bar)
+                .overlay(alignment: .top) { Divider() }
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString("/retouche \(detail.item.id)", forType: .string)
+                } label: {
+                    Label("Copy /retouche \(detail.item.id)", systemImage: "doc.on.doc")
+                }
+                .help("Copy /retouche \(detail.item.id), to paste in Claude Code")
+                Button {
+                    model.openImage()
+                } label: {
+                    Label("Open Capture", systemImage: "photo")
+                }
+                .help("Open the capture in Preview")
+            }
         }
     }
 
@@ -180,13 +207,6 @@ private struct RemarkDetailView: View {
                 .textSelection(.enabled)
             StatusBadge(status: remark.status)
             Spacer()
-            Button {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString("/retouche \(detail.item.id)", forType: .string)
-            } label: {
-                Label("Copy /retouche \(detail.item.id)", systemImage: "doc.on.doc")
-            }
-            .help("Paste it in Claude Code to work on this remark")
         }
     }
 
@@ -262,6 +282,7 @@ private struct RemarkDetailView: View {
                     .disabled(action.message == .required && trimmed.isEmpty)
                     if action.id == actions.first?.id {
                         button.buttonStyle(.borderedProminent)
+                            .keyboardShortcut(.return, modifiers: .command)
                     } else {
                         button
                     }

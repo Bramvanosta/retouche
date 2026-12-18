@@ -1,17 +1,36 @@
+import AppKit
 import KeyboardShortcuts
 import ServiceManagement
 import SwiftUI
 
-/// The settings window: the shortcut, the login item, the projects.
-struct SettingsView: View {
-    var body: some View {
-        TabView {
-            GeneralSettingsView()
-                .tabItem { Label("General", systemImage: "gearshape") }
-            ProjectsSettingsView()
-                .tabItem { Label("Projects", systemImage: "folder") }
-        }
-        .frame(width: 640, height: 460)
+/// The settings window: its panes are toolbar tabs, as in every Mac app's settings.
+@MainActor
+enum SettingsWindow {
+    static func make() -> NSWindow {
+        let tabs = NSTabViewController()
+        tabs.tabStyle = .toolbar
+        tabs.addTabViewItem(pane("General", systemImage: "gearshape",
+                                 GeneralSettingsView().frame(width: 560, height: 280)))
+        tabs.addTabViewItem(pane("Projects", systemImage: "folder",
+                                 ProjectsSettingsView().frame(width: 700, height: 460)))
+        let window = NSWindow(contentViewController: tabs)
+        window.styleMask = [.titled, .closable]
+        window.toolbarStyle = .preference
+        window.title = "General"
+        window.isReleasedWhenClosed = false
+        return window
+    }
+
+    private static func pane(_ label: String, systemImage: String, _ view: some View) -> NSTabViewItem {
+        let controller = NSHostingController(rootView: view)
+        // The window's title follows the pane shown.
+        controller.title = label
+        // The window takes each pane's size.
+        controller.sizingOptions = .preferredContentSize
+        let item = NSTabViewItem(viewController: controller)
+        item.label = label
+        item.image = NSImage(systemSymbolName: systemImage, accessibilityDescription: nil)
+        return item
     }
 }
 

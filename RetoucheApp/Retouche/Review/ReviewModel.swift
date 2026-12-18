@@ -43,6 +43,8 @@ final class ReviewModel {
 
     var source: Source = .waiting { didSet { if source != oldValue { reloadList() } } }
     var scope: Scope = .active { didSet { if scope != oldValue { reloadList() } } }
+    /// Keeps the remarks whose ID or note holds it.
+    var searchText = "" { didSet { if searchText != oldValue { reloadList() } } }
     private(set) var summaries: [RemarkSummary] = []
     var selectedID: String? { didSet { if selectedID != oldValue { reloadShown() } } }
     private(set) var shown: Shown?
@@ -62,6 +64,21 @@ final class ReviewModel {
     func stop() {
         timer?.invalidate()
         timer = nil
+    }
+
+    /// The list's name: the window's title.
+    var sourceTitle: String {
+        switch source {
+        case .waiting: "Waiting for You"
+        case let .project(key): projects.first { $0.key == key }?.name ?? key
+        }
+    }
+
+    /// Shows a remark that waits for the user, from the menu bar menu.
+    func revealWaiting(_ id: String) {
+        source = .waiting
+        searchText = ""
+        selectedID = id
     }
 
     /// Shows one remark, from anywhere: its project, every status.
@@ -140,6 +157,12 @@ final class ReviewModel {
                 summaries = projects.contains { $0.key == key }
                     ? try store.summaries(projectKey: key, statuses: scope.statuses)
                     : []
+            }
+            let query = searchText.trimmingCharacters(in: .whitespaces)
+            if !query.isEmpty {
+                summaries = summaries.filter {
+                    $0.id.localizedCaseInsensitiveContains(query) || $0.item.remark.note.localizedCaseInsensitiveContains(query)
+                }
             }
             // The latest first.
             summaries.sort { $0.item.remark.updatedAt > $1.item.remark.updatedAt }
