@@ -83,5 +83,6 @@ test("the command prints lines for $GITHUB_OUTPUT, and fails on a bad tag", () =
   assert.equal(ok.stdout, "version=0.2.0-rc.1\nbuild=20050\nprerelease=true\n")
   const bad = run("v0.2")
   assert.equal(bad.status, 1)
-  assert.match(bad.stdout, /^::error::/)
+  assert.equal(bad.stdout, "")
+  assert.match(bad.stderr, /^::error::/)
 })

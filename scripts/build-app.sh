@@ -25,6 +25,19 @@ die() {
   exit 1
 }
 
+# No get-task-allow (which Xcode adds to an ad hoc build): the app is built as it ships.
+settings=(CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO RETOUCHE_LOCKED_PACKAGES=YES)
+if [ -n "${1:-}" ] && [ "$1" != --update-packages ]; then
+  out=$(node scripts/version.mjs "$1") || die "$1 is not a release tag"
+  version=$(sed -n 's/^version=//p' <<<"$out")
+  build=$(sed -n 's/^build=//p' <<<"$out")
+  settings+=("MARKETING_VERSION=$version" "CURRENT_PROJECT_VERSION=$build")
+  if [ "${UPDATES:-off}" = on ]; then
+    feed=$(node --input-type=module -e 'import { FEED_URL } from "./scripts/version.mjs"; console.log(FEED_URL)')
+    settings+=("SPARKLE_FEED_URL=$feed")
+  fi
+fi
+
 xcodegen generate --spec RetoucheApp/project.yml --quiet
 
 if [ "${1:-}" = --update-packages ]; then
@@ -38,19 +51,6 @@ fi
 [ -f RetoucheApp/Package.resolved ] || die "no RetoucheApp/Package.resolved: run scripts/build-app.sh --update-packages"
 mkdir -p "$resolved_dir"
 cp RetoucheApp/Package.resolved "$resolved_dir/Package.resolved"
-
-# No get-task-allow (which Xcode adds to an ad hoc build): the app is built as it ships.
-settings=(CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO RETOUCHE_LOCKED_PACKAGES=YES)
-if [ -n "${1:-}" ]; then
-  out=$(node scripts/version.mjs "$1") || die "$out"
-  version=$(sed -n 's/^version=//p' <<<"$out")
-  build=$(sed -n 's/^build=//p' <<<"$out")
-  settings+=("MARKETING_VERSION=$version" "CURRENT_PROJECT_VERSION=$build")
-  if [ "${UPDATES:-off}" = on ]; then
-    feed=$(node --input-type=module -e 'import { FEED_URL } from "./scripts/version.mjs"; console.log(FEED_URL)')
-    settings+=("SPARKLE_FEED_URL=$feed")
-  fi
-fi
 
 xcodebuild -project "$project" -scheme Retouche -configuration Release \
   -derivedDataPath RetoucheApp/build \

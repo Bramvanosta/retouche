@@ -55,7 +55,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const { version, build, prerelease } = parseTag(process.argv[2])
     process.stdout.write(`version=${version}\nbuild=${build}\nprerelease=${prerelease}\n`)
   } catch (e) {
-    console.log(`::error::${e.message}`)
+    // stderr: stdout goes to $GITHUB_OUTPUT.
+    console.error(`::error::${e.message}`)
     process.exit(1)
   }
 }
