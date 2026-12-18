@@ -39,13 +39,16 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        panel.title = ["New Remark", pending.context.appName].compactMap { $0 }.joined(separator: " · ")
         panel.level = .floating
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         panel.contentMinSize = NSSize(width: 820, height: 480)
-        panel.contentViewController = NSHostingController(rootView: EditorView(model: model))
+        // The view's toolbar, title and subtitle become the window's: a unified toolbar, as in any Mac app.
+        let hosting = NSHostingController(rootView: EditorView(model: model))
+        hosting.sceneBridgingOptions = [.toolbars, .title]
+        panel.contentViewController = hosting
+        panel.toolbarStyle = .unified
         panel.setContentSize(Self.contentSize(for: pending.pointSize))
         panel.delegate = self
         panel.onCancel = { [weak model] in model?.requestCancel() }
@@ -106,15 +109,15 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    /// Room for the capture at its size, with the sidebar and the toolbar, within the screen.
+    /// Room for the capture at its size, with the inspector and the toolbar, within the screen.
     private static func contentSize(for capture: CGSize) -> NSSize {
-        let sidebar = 320.0, chrome = 32.0, toolbar = 80.0
+        let inspector = 320.0, chrome = 40.0, toolbar = 92.0
         let screen = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame.size ?? NSSize(width: 1440, height: 900)
         let maxWidth = screen.width * 0.9, maxHeight = screen.height * 0.9
-        let factor = min((maxWidth - sidebar - chrome) / max(capture.width, 1),
+        let factor = min((maxWidth - inspector - chrome) / max(capture.width, 1),
                          (maxHeight - toolbar - chrome) / max(capture.height, 1), 1)
         return NSSize(
-            width: max(820, capture.width * factor + sidebar + chrome),
+            width: max(820, capture.width * factor + inspector + chrome),
             height: max(480, capture.height * factor + toolbar + chrome)
         )
     }

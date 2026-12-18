@@ -1,11 +1,12 @@
 import RetoucheCore
 import SwiftUI
 
-/// The editor: the capture to draw on, and beside it the project, the remarks and the note.
-/// ⌘↩ saves, Esc cancels.
+/// The editor: the capture to draw on, the tools and Save in the window's toolbar, and in the
+/// inspector the project, the remarks and the note. ⌘↩ saves, Esc cancels.
 struct EditorView: View {
     @Bindable var model: EditorModel
     @FocusState private var focus: Field?
+    @State private var showsInspector = true
 
     enum Field: Hashable {
         case note
@@ -13,43 +14,54 @@ struct EditorView: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            VStack(spacing: 0) {
-                toolbar
-                Divider()
-                AnnotationCanvasView(model: model)
-                    .padding(16)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(.background.secondary)
+        AnnotationCanvasView(model: model)
+            .padding(20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.background.secondary)
+            .navigationTitle("New Remark")
+            .navigationSubtitle(contextLine)
+            .toolbar { toolbar }
+            .inspector(isPresented: $showsInspector) {
+                inspector
+                    .inspectorColumnWidth(min: 280, ideal: 320, max: 440)
             }
-            Divider()
-            sidebar
-                .frame(width: 320)
-        }
-        .onAppear { focus = model.isCreatingProject ? nil : .note }
-        .onChange(of: model.focusRequest) { _, id in
-            if let id { focus = .remark(id) }
-        }
-        .sheet(isPresented: $model.isCreatingProject, onDismiss: { focus = .note }) {
-            NewProjectView(context: model.pending.context) { key, name, repoPath in
-                try model.createProject(key: key, name: name, repoPath: repoPath)
+            .onAppear { focus = model.isCreatingProject ? nil : .note }
+            .onChange(of: model.focusRequest) { _, id in
+                if let id {
+                    showsInspector = true
+                    focus = .remark(id)
+                }
             }
-        }
+            .sheet(isPresented: $model.isCreatingProject, onDismiss: { focus = .note }) {
+                NewProjectView(context: model.pending.context) { key, name, repoPath in
+                    try model.createProject(key: key, name: name, repoPath: repoPath)
+                }
+            }
+    }
+
+    /// Where the capture comes from: the app, the page or the window, and its size.
+    private var contextLine: String {
+        let context = model.pending.context
+        let parts = [context.appName, context.url ?? context.windowTitle].compactMap { $0 }
+        let size = "\(Int(model.pending.pointSize.width))×\(Int(model.pending.pointSize.height)) pt @\(model.pending.scale.formatted())x"
+        return (parts + [size]).joined(separator: " · ")
     }
 
     // MARK: - Toolbar
 
-    private var toolbar: some View {
-        HStack(spacing: 12) {
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .navigation) {
             Picker("Tool", selection: $model.tool) {
                 Label("Rectangle", systemImage: "rectangle").tag(AnnotationTool.rect)
+                    .help("Rectangle ⌘1")
                 Label("Arrow", systemImage: "arrow.up.right").tag(AnnotationTool.arrow)
+                    .help("Arrow ⌘2")
                 Label("Pin", systemImage: "mappin").tag(AnnotationTool.pin)
+                    .help("Pin ⌘3")
             }
             .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .help("Draw on the capture: each shape is a remark with its own note. ⌘1, ⌘2, ⌘3")
+            .help("Draw on the capture: each shape is a remark with its own note")
             // The shortcuts, without stealing letters from the note fields.
             .background {
                 Group {
@@ -59,74 +71,58 @@ struct EditorView: View {
                 }
                 .hidden()
             }
-            Text(model.canvas.items.isEmpty
-                 ? "Draw to point at something, or just write a note."
-                 : "Drag a shape to move it, Delete to remove it.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            Spacer()
-            contextLine
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-    }
-
-    private var contextLine: some View {
-        let context = model.pending.context
-        let parts = [context.appName, context.url ?? context.windowTitle].compactMap { $0 }
-        let size = "\(Int(model.pending.pointSize.width))×\(Int(model.pending.pointSize.height)) pt @\(model.pending.scale.formatted())x"
-        return Text((parts + [size]).joined(separator: " · "))
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-            .truncationMode(.middle)
-            .frame(maxWidth: 420, alignment: .trailing)
-    }
-
-    // MARK: - Sidebar
-
-    private var sidebar: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    projectSection
-                    if !model.canvas.items.isEmpty {
-                        remarksSection
-                    }
-                    noteSection
-                }
-                .padding(16)
+        ToolbarItem(placement: .cancellationAction) {
+            Button("Cancel", role: .cancel) { model.requestCancel() }
+                .help("Discard this capture (Esc)")
+        }
+        ToolbarItem(placement: .confirmationAction) {
+            Button("Save") { model.save() }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(model.missing != nil || model.isSaving)
+                .help(model.missing ?? "Save the remarks (⌘↩)")
+        }
+        ToolbarItem(placement: .primaryAction) {
+            Button {
+                showsInspector.toggle()
+            } label: {
+                Label("Inspector", systemImage: "sidebar.trailing")
             }
-            Divider()
-            footer
-                .padding(16)
+            .help(showsInspector ? "Hide the Remarks" : "Show the Remarks")
         }
+    }
+
+    // MARK: - Inspector
+
+    private var inspector: some View {
+        Form {
+            projectSection
+            if !model.canvas.items.isEmpty {
+                remarksSection
+            }
+            noteSection
+        }
+        .formStyle(.grouped)
+        .safeAreaInset(edge: .bottom) { status }
     }
 
     private var projectSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Picker("Project", selection: $model.projectId) {
-                    if model.projects.isEmpty {
-                        Text("No project yet").tag(Int64?.none)
-                    }
-                    ForEach(model.projects) { project in
-                        Text("\(project.key) · \(project.name)").tag(project.id)
-                    }
+        Section {
+            Picker("Project", selection: $model.projectId) {
+                if model.projects.isEmpty {
+                    Text("No project yet").tag(Int64?.none)
                 }
-                .labelsHidden()
-                Button {
-                    model.isCreatingProject = true
-                } label: {
-                    Image(systemName: "plus")
+                ForEach(model.projects) { project in
+                    Text("\(project.name) · \(project.key)").tag(project.id)
                 }
-                .help("New Project…")
             }
-            reasonLabel
             if let rule = model.ruleToRemember, let project = model.project {
-                Toggle("Remember: \(rule.label) goes to \(project.key)", isOn: $model.rememberRule)
-                    .font(.callout)
+                Toggle("Send \(rule.label) to \(project.key) next time", isOn: $model.rememberRule)
             }
+            Button("New Project…") { model.isCreatingProject = true }
+        } footer: {
+            reasonLabel
         }
     }
 
@@ -134,45 +130,50 @@ struct EditorView: View {
     private var reasonLabel: some View {
         switch model.reason {
         case let .rule(rule) where model.projectId != nil:
-            Text("Matched by \(rule.label)").font(.caption).foregroundStyle(.secondary)
+            Text("Picked by its rule: \(rule.label)")
         case .lastUsed:
-            Text("Last project used").font(.caption).foregroundStyle(.secondary)
+            Text("The last project you used")
         default:
             EmptyView()
         }
     }
 
     private var remarksSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Remarks").font(.headline)
+        Section {
             ForEach(Array($model.canvas.items.enumerated()), id: \.element.id) { index, $item in
-                HStack(alignment: .top, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text("\(index + 1)")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(width: 22, height: 22)
                         .background(Circle().fill(ShapeDrawing.accent))
-                        .padding(.top, 3)
-                    TextField("What is wrong here", text: $item.note, axis: .vertical)
+                        .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+                        .accessibilityLabel("Remark \(index + 1)")
+                    TextField("Remark \(index + 1)", text: $item.note, prompt: Text("What should change here"), axis: .vertical)
                         .lineLimit(1...6)
-                        .textFieldStyle(.roundedBorder)
+                        .labelsHidden()
                         .focused($focus, equals: .remark(item.id))
                     Button {
                         model.remove(item.id)
                     } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.tertiary)
                     }
                     .buttonStyle(.borderless)
+                    .accessibilityLabel("Remove remark \(index + 1)")
                     .help("Remove remark \(index + 1)")
-                    .padding(.top, 4)
                 }
-                .padding(4)
-                .background(
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(item.id == model.canvas.selectedID ? Color.accentColor.opacity(0.12) : .clear)
+                .padding(.vertical, 2)
+                .listRowBackground(
+                    item.id == model.canvas.selectedID ? Color.accentColor.opacity(0.12) : nil
                 )
+                .contentShape(Rectangle())
                 .onTapGesture { model.canvas.selectedID = item.id }
             }
+        } header: {
+            Text("Remarks")
+        } footer: {
+            Text("Drag a shape to move it. Delete removes the one selected.")
         }
         .onChange(of: focus) { _, field in
             if case let .remark(id) = field { model.canvas.selectedID = id }
@@ -180,50 +181,52 @@ struct EditorView: View {
     }
 
     private var noteSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(model.canvas.items.isEmpty ? "Note" : "Context (optional)").font(.headline)
-            TextEditor(text: $model.note)
-                .font(.body)
-                .focused($focus, equals: .note)
-                .frame(minHeight: 80, maxHeight: 200)
-                .scrollContentBackground(.hidden)
-                .padding(6)
-                .background(.background, in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
-                .overlay(alignment: .topLeading) {
-                    if model.note.isEmpty {
-                        Text(model.canvas.items.isEmpty
-                             ? "What is wrong, or what you want, on the whole window"
-                             : "What all the remarks have in common")
-                            .foregroundStyle(.tertiary)
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 6)
-                            .allowsHitTesting(false)
-                    }
-                }
+        Section {
+            TextField(
+                model.canvas.items.isEmpty ? "Note" : "Context",
+                text: $model.note,
+                prompt: Text(model.canvas.items.isEmpty ? "What should change in this window" : "Optional: what the remarks have in common"),
+                axis: .vertical
+            )
+            .lineLimit(4...12)
+            .labelsHidden()
+            .focused($focus, equals: .note)
+        } header: {
+            Text(model.canvas.items.isEmpty ? "Note" : "Context")
+        } footer: {
+            if model.canvas.items.isEmpty {
+                Text("Or draw on the capture to point at what needs work.")
+            }
         }
     }
 
-    private var footer: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let error = model.errorMessage {
-                Text(error).foregroundStyle(.red).font(.callout)
-            } else if let missing = model.missing, model.hasContent {
-                Text(missing).foregroundStyle(.secondary).font(.callout)
+    /// What still stops Save, or why saving failed, under the form.
+    @ViewBuilder
+    private var status: some View {
+        if let error = model.errorMessage {
+            Label(error, systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.red)
+                .statusStyle()
+        } else if model.isSaving {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Saving…")
             }
-            HStack {
-                Text("⌘↩ to save, Esc to cancel")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                if model.isSaving {
-                    ProgressView().controlSize(.small)
-                }
-                Button("Cancel", role: .cancel) { model.requestCancel() }
-                Button("Save") { model.save() }
-                    .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(model.missing != nil || model.isSaving)
-            }
+            .statusStyle()
+        } else if let missing = model.missing, model.hasContent {
+            Text(missing)
+                .foregroundStyle(.secondary)
+                .statusStyle()
         }
+    }
+}
+
+private extension View {
+    func statusStyle() -> some View {
+        font(.callout)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 10)
+            .background(.bar)
     }
 }
