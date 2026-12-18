@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private let capture = CaptureController()
     private let notePanel = NotePanelController()
+    private let updater = Updater()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -63,6 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(newRemark)
         menu.addItem(.separator())
         menu.addItem(menuItem("Settings…", action: #selector(openSettings), key: ","))
+        menu.addItem(updater.menuItem())
         menu.addItem(menuItem("Open Data Folder", action: #selector(openDataFolder)))
         menu.addItem(.separator())
         menu.addItem(menuItem("Quit Retouche", action: #selector(quit), key: "q"))
