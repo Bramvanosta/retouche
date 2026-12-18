@@ -34,6 +34,18 @@ plugin/                  Claude Code plugin: MCP server declaration and the /ret
 
 The app and the MCP server never talk to each other: both read and write the same SQLite database.
 
+## Install
+
+Download the DMG of the latest release from [GitHub releases](https://github.com/Bramvanosta/retouche/releases), open it and drag Retouche into Applications. You need macOS 15 or later, on Apple Silicon or Intel. Or, with Homebrew:
+
+```bash
+brew install --cask bramvanosta/tap/retouche
+```
+
+The app is signed with a Developer ID and notarized by Apple. From then on it updates itself: it checks once a day, and *Check for Updates…* in its menu checks now. The Claude Code plugin finds the MCP server inside the app, at `/Applications/Retouche.app/Contents/MacOS/retouche-mcp`, so installing the app in Applications is all the plugin needs. Pre-releases come as `retouche@beta`, and a pre-release build is offered the next pre-release as well as releases.
+
+To check a download: `gh attestation verify Retouche-<version>.dmg --repo Bramvanosta/retouche`.
+
 ## The app
 
 ### Build it
@@ -50,11 +62,10 @@ xcodebuild -project RetoucheApp/Retouche.xcodeproj -scheme Retouche -configurati
 
 Or open `RetoucheApp/Retouche.xcodeproj` in Xcode and run the Retouche scheme. The build also compiles `retouche-mcp` and puts it inside the app, in `Retouche.app/Contents/MacOS/retouche-mcp`: the first build takes a few minutes.
 
-Install it in `/Applications`, where the Claude Code plugin looks for the MCP server when `RETOUCHE_MCP` is not set:
+Run it from the build folder: `/Applications` is for the release (see [Install](#install)), which updates itself. `scripts/build-app.sh` builds the app as CI and releases do (universal, signed ad hoc).
 
 ```bash
-ditto RetoucheApp/build/Build/Products/Release/Retouche.app /Applications/Retouche.app
-open /Applications/Retouche.app
+open RetoucheApp/build/Build/Products/Release/Retouche.app
 ```
 
 ### Use it
@@ -157,6 +168,10 @@ docker run --rm -v "$PWD":/work -w /work/Packages/RetoucheCore swift:6.1-noble \
 docker run --rm -v "$PWD":/work -w /work/retouche-mcp swift:6.2-noble \
   bash -c "apt-get update -qq && apt-get install -qq -y libsqlite3-dev > /dev/null && swift test"
 ```
+
+## Releases and updates
+
+Milestone 6, beside the five above: a version tag builds the app on GitHub Actions without any secret, signs it with a Developer ID, notarizes it, and publishes it as a DMG, with an update for Sparkle and a Homebrew cask. [docs/releasing.md](docs/releasing.md) says how to release, which secrets the `release` environment needs, and what the workflow trusts. What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
