@@ -11,16 +11,16 @@ A macOS app for UI/UX review with Claude Code: capture a window, annotate it, fi
 | 1. Core (`RetoucheCore`) | done |
 | 2. Window capture | in review |
 | 3. MCP server and Claude Code plugin | done |
-| 4. Annotation editor | to do |
-| 5. Review window | to do |
+| 4. Annotation editor | in review |
+| 5. Review window | in review |
 
-The app lives in the menu bar: a shortcut captures the window in front, and you file a note on it. Until the annotation editor (milestone 4) and the review window (milestone 5), the `retouche` command closes the loop from the terminal.
+The app lives in the menu bar: a shortcut captures the window in front, you point at what is wrong and write a note on each spot, and the review window follows each remark until you validate Claude's fix. The `retouche` command does the same from the terminal.
 
 ## Layout
 
 ```
 Packages/RetoucheCore/   models, SQLite database, migrations, statuses and transitions, detection rules
-RetoucheApp/             menu bar app: window capture and note panel (XcodeGen project)
+RetoucheApp/             menu bar app: capture, annotation editor, review window (XcodeGen project)
 retouche-mcp/            MCP server (retouche-mcp) and command-line tool (retouche)
 plugin/                  Claude Code plugin: MCP server declaration and the /retouche command
 .claude-plugin/          marketplace, to install the plugin from this repository
@@ -50,6 +50,8 @@ xcodebuild -project RetoucheApp/Retouche.xcodeproj -scheme Retouche -configurati
 
 Or open `RetoucheApp/Retouche.xcodeproj` in Xcode and run the Retouche scheme. The build also compiles `retouche-mcp` and puts it inside the app, in `Retouche.app/Contents/MacOS/retouche-mcp`: the first build takes a few minutes.
 
+Debug builds have a demo mode, to look at the editor or the review window without Screen Recording and without touching your data: see `RetoucheApp/Retouche/DemoMode.swift`.
+
 Install it in `/Applications`, where the Claude Code plugin looks for the MCP server when `RETOUCHE_MCP` is not set:
 
 ```bash
@@ -61,8 +63,25 @@ open /Applications/Retouche.app
 
 1. At first launch, Retouche asks for the Screen Recording permission: open System Settings, turn on Retouche, come back, and quit and reopen it if macOS asks.
 2. Click the window to review, then press ⌃⌥R, or choose New Remark in the menu bar. Retouche captures that window alone, without its shadow or the cursor, at the full resolution of its display. In Safari, Chrome, Edge, Brave and Arc, it also reads the page's URL; the first time, macOS asks whether Retouche may control the browser. Firefox does not give its URL: the capture keeps the window title.
-3. The panel shows the capture and the project its detection rules point to, else the last project used. Pick another project or create one if needed; Retouche then offers to remember a rule (the URL's host, or the app), so the next capture goes there by itself.
-4. Write the note, then ⌘↩ to save or Esc to cancel. The note becomes one remark on the whole window, and its ID shows next to the menu bar icon for a moment.
+3. The editor opens on the capture. Draw a rectangle, an arrow or a pin (⌘1, ⌘2, ⌘3) on each spot that needs work: each shape is a numbered remark, with its own note. Drag a shape to move it, its handles to resize it, Delete to remove it. The note under the remarks gives them a common context. Without any shape, that note is one remark on the whole window: capture, type, save.
+4. The project is the one its detection rules point to, else the last one used. Pick another or create one if needed; Retouche then offers to remember a rule (the URL's host, or the app), so the next capture goes there by itself.
+5. ⌘↩ saves, Esc cancels. The IDs of the new remarks show next to the menu bar icon for a moment.
+
+For each remark with a shape, Retouche also writes what Claude reads first: the whole capture with this remark highlighted and the others faded (`focus-<n>.png`), and a close-up of the spot at full resolution (`crop-<n>.png`).
+
+### Review
+
+Review in the menu bar (⌘R while the menu is open) opens the review window. Waiting for You lists Claude's questions and the fixes to check, in every project; each project lists its active remarks, its closed ones, or all. A remark shows its capture with its shape, its note, where it was taken, and its history: Claude's messages, the files changed and the commit. Under it, the actions its status allows:
+
+| Status | Actions |
+| --- | --- |
+| To review | Validate, Reopen (with what still does not work), Discard |
+| Question | Answer, Discard |
+| To do, In progress | Discard (and Put Back for a remark left in progress) |
+| Validated | Reopen |
+| Discarded | Restore |
+
+Comment adds to the history without changing the status. Copy `/retouche MA-12` puts the command to paste in Claude Code on the clipboard. The window follows the database: what Claude does shows up within two seconds, and the number of remarks waiting for you shows next to the menu bar icon.
 
 Settings holds the shortcut, opening at login, and the projects: their name, repository folder and detection rules. Open Data Folder shows the database and the images.
 
@@ -145,7 +164,7 @@ cd Packages/RetoucheCore && swift test   # Xcode 16 or later
 cd retouche-mcp && swift test            # Xcode 26.2 or later
 ```
 
-The app's logic that does not need the screen (choosing the window from a `CGWindowListCopyWindowInfo` list, the AppleScript for each browser, choosing the project, saving a capture with its image) lives in RetoucheCore and is tested there. The rest of the app is checked by hand.
+The app's logic that does not need the screen lives in RetoucheCore and is tested there: choosing the window from a `CGWindowListCopyWindowInfo` list, the AppleScript for each browser, choosing the project, the editor's mouse handling (drawing, moving, resizing, removing shapes), the shapes' layout and close-up area, the focus and close-up images, the actions each status offers the user, saving a capture with its images. The rest of the app is checked by hand.
 
 The `retouche-mcp` tests include an end-to-end run: `retouche` files a remark, an MCP client starts `retouche-mcp` over stdio and takes the remark to `ready_for_review`, then `retouche` validates it.
 
