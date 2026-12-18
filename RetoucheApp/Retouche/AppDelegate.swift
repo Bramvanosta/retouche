@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let capture = CaptureController()
     private let editor = EditorWindowController()
     private let review = ReviewModel()
+    private let updater = Updater()
     private var reviewItem: NSMenuItem?
     /// Remarks with a question to answer or a fix to check, next to the menu bar icon.
     private var waitingCount = 0
@@ -101,6 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         self.reviewItem = reviewItem
         menu.addItem(.separator())
         menu.addItem(menuItem("Settings…", action: #selector(openSettings), key: ","))
+        menu.addItem(updater.menuItem())
         menu.addItem(menuItem("Open Data Folder", action: #selector(openDataFolder)))
         menu.addItem(.separator())
         menu.addItem(menuItem("Quit Retouche", action: #selector(quit), key: "q"))

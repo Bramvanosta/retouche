@@ -4,8 +4,14 @@
 
 PRODUCT_NAME = Retouche
 PRODUCT_BUNDLE_IDENTIFIER = app.retouche.Retouche
+// A release build takes both from its tag (scripts/version.mjs, through scripts/build-app.sh).
 MARKETING_VERSION = 0.1.0
 CURRENT_PROJECT_VERSION = 1
+
+// Sparkle's appcast (SUFeedURL): empty, so a local or CI build never updates itself. A release
+// build gets the feed on xcodebuild's command line (scripts/build-app.sh), and SUPublicEDKey,
+// the key that signs updates, is in Retouche/Info.plist.
+SPARKLE_FEED_URL =
 
 MACOSX_DEPLOYMENT_TARGET = 15.0
 SWIFT_VERSION = 6.0

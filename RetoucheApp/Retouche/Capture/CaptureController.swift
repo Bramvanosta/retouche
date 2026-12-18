@@ -2,7 +2,7 @@ import AppKit
 import OSLog
 import RetoucheCore
 
-/// A capture taken, waiting for its note.
+/// A capture taken, waiting for its remarks.
 struct PendingCapture: @unchecked Sendable {
     let id: String
     let image: CGImage
@@ -26,7 +26,7 @@ final class CaptureController {
     var onCapture: (PendingCapture) -> Void = { _ in }
     /// Called when the permission is missing.
     var onMissingPermission: () -> Void = {}
-    /// True while a capture waits for its note: the shortcut then brings it back instead.
+    /// True while the editor is open: the shortcut then brings it back instead.
     var isBusy: () -> Bool = { false }
     var bringBack: () -> Void = {}
 

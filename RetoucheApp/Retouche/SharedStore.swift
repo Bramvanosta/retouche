@@ -1,6 +1,6 @@
 import RetoucheCore
 
-/// The database in the data folder, opened once and shared by the note panel and the settings.
+/// The database in the data folder, opened once and shared by the editor, the review window and the settings.
 @MainActor
 enum SharedStore {
     private static var store: RetoucheStore?

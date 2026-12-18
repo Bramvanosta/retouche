@@ -1,0 +1,15 @@
+# Changelog
+
+What changed in each release of Retouche. The release workflow reads it (docs/releasing.md): the paragraph right under a version's heading is the summary that the GitHub release and the app's update window show, so write it for someone about to install. Before tagging `vX.Y.Z`, rename *Unreleased* to `## [X.Y.Z] - <date>` and write that paragraph. A pre-release (`vX.Y.Z-rc.N`) needs no section of its own.
+
+<!-- Sections: Added, Changed, Fixed, Removed. Bold the lead of each bullet: without a summary paragraph, the update window lists those leads. -->
+
+## [Unreleased]
+
+### Added
+
+- **Window capture from the menu bar.** A shortcut captures the window in front and files it under the right project.
+- **An annotation editor.** Rectangles, arrows and pins on the capture, each one a numbered remark with its own note; Claude gets a close-up of each spot.
+- **A review window.** What waits for you, each project's remarks with Claude's messages and changes, and the buttons to validate, reopen, answer or discard.
+- **An MCP server and a Claude Code plugin.** `/retouche` works through the open remarks of a repository and hands each fix back for review.
+- **Releases and updates.** The app ships as a signed and notarized DMG from GitHub releases, and updates itself with Sparkle.

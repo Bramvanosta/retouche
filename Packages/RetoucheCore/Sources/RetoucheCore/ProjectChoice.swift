@@ -1,6 +1,6 @@
 import Foundation
 
-/// The project the note panel proposes for a new capture, and why.
+/// The project the editor proposes for a new capture, and why.
 public struct ProjectChoice: Hashable, Sendable {
     public enum Reason: Hashable, Sendable {
         /// A detection rule of the project matches the capture.
