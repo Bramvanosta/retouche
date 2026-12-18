@@ -12,5 +12,5 @@ What changed in each release of Retouche. The release workflow reads it (docs/re
 - **An annotation editor.** Rectangles, arrows and pins on the capture, each one a numbered remark with its own note; Claude gets a close-up of each spot.
 - **A review window.** What waits for you, each project's remarks with Claude's messages and changes, and the buttons to validate, reopen, answer or discard.
 - **An MCP server and a Claude Code plugin.** `/retouche` works through the open remarks of a repository and hands each fix back for review.
-- **An icon and a menu bar glyph.** A captured window, its red frame and numbered badge; macOS 26 draws it with its own materials.
+- **A Mac app by the book.** An icon for macOS 26 (a captured window, its red frame and numbered badge, on blue) and a menu bar glyph; window toolbars, an inspector and grouped forms; settings in toolbar tabs; the remarks that wait for you at the top of the menu.
 - **Releases and updates.** The app ships as a signed and notarized DMG from GitHub releases, and updates itself with Sparkle.

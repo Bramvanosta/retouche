@@ -63,7 +63,7 @@ xcodebuild -project RetoucheApp/Retouche.xcodeproj -scheme Retouche -configurati
 
 Or open `RetoucheApp/Retouche.xcodeproj` in Xcode and run the Retouche scheme. The build also compiles `retouche-mcp` and puts it inside the app, in `Retouche.app/Contents/MacOS/retouche-mcp`: the first build takes a few minutes.
 
-Debug builds have a demo mode, to look at the editor or the review window without Screen Recording and without touching your data: see `RetoucheApp/Retouche/DemoMode.swift`.
+Debug builds have a demo mode, to look at the editor, the review window, the settings or the menu without Screen Recording and without touching your data: see `RetoucheApp/Retouche/DemoMode.swift`.
 
 Run it from the build folder: `/Applications` is for the release (see [Install](#install)), which updates itself. `scripts/build-app.sh` builds the app as CI and releases do (universal, signed ad hoc).
 
@@ -75,7 +75,7 @@ open RetoucheApp/build/Build/Products/Release/Retouche.app
 
 1. At first launch, Retouche asks for the Screen Recording permission: open System Settings, turn on Retouche, come back, and quit and reopen it if macOS asks.
 2. Click the window to review, then press ⌃⌥R, or choose New Remark in the menu bar. Retouche captures that window alone, without its shadow or the cursor, at the full resolution of its display. In Safari, Chrome, Edge, Brave and Arc, it also reads the page's URL; the first time, macOS asks whether Retouche may control the browser. Firefox does not give its URL: the capture keeps the window title.
-3. The editor opens on the capture. Draw a rectangle, an arrow or a pin (⌘1, ⌘2, ⌘3) on each spot that needs work: each shape is a numbered remark, with its own note. Drag a shape to move it, its handles to resize it, Delete to remove it. The note under the remarks gives them a common context. Without any shape, that note is one remark on the whole window: capture, type, save.
+3. The editor opens on the capture. Pick a rectangle, an arrow or a pin in its toolbar (⌘1, ⌘2, ⌘3) and draw on each spot that needs work: each shape is a numbered remark, whose note you write in the inspector on the right. Drag a shape to move it, its handles to resize it, Delete to remove it. The Context note gives the remarks a common context. Without any shape, that note is one remark on the whole window: capture, type, save.
 4. The project is the one its detection rules point to, else the last one used. Pick another or create one if needed; Retouche then offers to remember a rule (the URL's host, or the app), so the next capture goes there by itself.
 5. ⌘↩ saves, Esc cancels. The IDs of the new remarks show next to the menu bar icon for a moment.
 
@@ -83,7 +83,7 @@ For each remark with a shape, Retouche also writes what Claude reads first: the 
 
 ### Review
 
-Review in the menu bar (⌘R while the menu is open) opens the review window. Waiting for You lists Claude's questions and the fixes to check, in every project; each project lists its active remarks, its closed ones, or all. A remark shows its capture with its shape, its note, where it was taken, and its history: Claude's messages, the files changed and the commit. Under it, the actions its status allows:
+The menu bar menu starts with the remarks that wait for you, the latest first: choose one to open it. Review (⌘R while the menu is open) opens the review window. Waiting for You lists Claude's questions and the fixes to check, in every project; each project lists its active remarks, its closed ones, or all. A remark shows its capture with its shape, its note, where it was taken, and its history: Claude's messages, the files changed and the commit. Under it, the actions its status allows:
 
 | Status | Actions |
 | --- | --- |
@@ -93,7 +93,7 @@ Review in the menu bar (⌘R while the menu is open) opens the review window. Wa
 | Validated | Reopen |
 | Discarded | Restore |
 
-Comment adds to the history without changing the status. Copy `/retouche MA-12` puts the command to paste in Claude Code on the clipboard. The window follows the database: what Claude does shows up within two seconds, and the number of remarks waiting for you shows next to the menu bar icon.
+⌘↩ runs the first one. Comment adds to the history without changing the status. The search field filters the list by ID or note. Copy `/retouche MA-12`, in the toolbar, puts the command to paste in Claude Code on the clipboard. The window follows the database: what Claude does shows up within two seconds, and the number of remarks waiting for you shows next to the menu bar icon.
 
 Settings holds the shortcut, opening at login, and the projects: their name, repository folder and detection rules. Open Data Folder shows the database and the images.
 
