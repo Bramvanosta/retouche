@@ -347,11 +347,17 @@ private struct EventRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
                     Text(title).fontWeight(.medium)
+                        .strikethrough(event.overridden)
                     Text(event.createdAt.formatted(.relative(presentation: .named)))
                         .foregroundStyle(.secondary)
                         .font(.caption)
                 }
-                if let body = event.body {
+                if event.overridden {
+                    Text("Not applied: a change made on another Mac came first.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if let body = event.body, event.kind != .renumbered {
                     Text(body).textSelection(.enabled)
                 }
                 if let files = event.files, !files.isEmpty {
@@ -379,6 +385,8 @@ private struct EventRow: View {
             return "\(who) created it"
         case .comment:
             return "\(who) commented"
+        case .renumbered:
+            return "Renumbered: it was \(event.body ?? "another number"), which another Mac had given first"
         case .statusChange:
             guard let to = event.toStatus else { return who }
             switch (event.author, to) {

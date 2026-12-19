@@ -1,3 +1,4 @@
+import Foundation
 import GRDB
 
 /// The database schema and its migrations. A released migration never changes:
@@ -66,6 +67,46 @@ enum Schema {
                 t.column("files", .text)
                 t.column("commit_sha", .text)
                 t.column("created_at", .datetime).notNull()
+            }
+        }
+
+        // iCloud sync: stable IDs for the records two Macs share, and the queues of changes
+        // to send and of records received before the ones they depend on.
+        migrator.registerMigration("v2-sync") { db in
+            try db.alter(table: "project") { t in
+                t.add(column: "updated_at", .datetime)
+            }
+            try db.execute(sql: "UPDATE project SET updated_at = created_at")
+
+            try db.alter(table: "remark") { t in
+                t.add(column: "uuid", .text)
+            }
+            try db.alter(table: "remark_event") { t in
+                t.add(column: "uuid", .text)
+                t.add(column: "overridden", .boolean).notNull().defaults(to: false)
+            }
+            for table in ["remark", "remark_event"] {
+                for id in try Int64.fetchAll(db, sql: "SELECT id FROM \(table)") {
+                    try db.execute(
+                        sql: "UPDATE \(table) SET uuid = ? WHERE id = ?",
+                        arguments: [UUID().uuidString.lowercased(), id]
+                    )
+                }
+            }
+            try db.create(index: "remark_on_uuid", on: "remark", columns: ["uuid"], unique: true)
+            try db.create(index: "remark_event_on_uuid", on: "remark_event", columns: ["uuid"], unique: true)
+
+            try db.create(table: "sync_outbox") { t in
+                t.autoIncrementedPrimaryKey("seq")
+                t.column("record_name", .text).notNull().unique(onConflict: .replace)
+            }
+            try db.create(table: "sync_inbox") { t in
+                t.primaryKey("record_name", .text)
+                t.column("record", .blob).notNull()
+            }
+            try db.create(table: "sync_setting") { t in
+                t.primaryKey("key", .text)
+                t.column("value", .blob)
             }
         }
 

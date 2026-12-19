@@ -237,7 +237,8 @@ public struct RetoucheTools: Sendable {
             to: event.kind == .statusChange ? event.toStatus?.rawValue : nil,
             text: event.body,
             files: event.files,
-            commit: event.commitSha
+            commit: event.commitSha,
+            notApplied: event.overridden ? true : nil
         )
     }
 

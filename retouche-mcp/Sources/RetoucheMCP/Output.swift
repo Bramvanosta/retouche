@@ -95,6 +95,8 @@ struct RemarkOutput: Encodable {
         var text: String?
         var files: [String]?
         var commit: String?
+        /// A status change that did not apply: a change made on another Mac came first.
+        var notApplied: Bool?
     }
 
     struct Image: Encodable {

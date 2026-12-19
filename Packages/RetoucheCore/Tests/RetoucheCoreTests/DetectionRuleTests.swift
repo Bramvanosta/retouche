@@ -58,7 +58,7 @@ struct DetectionRuleTests {
     private func project(_ id: Int64, _ key: String, _ rules: [DetectionRule]) -> Project {
         Project(
             id: id, key: key, name: key, repoPath: nil, rules: rules,
-            remarkCounter: 0, createdAt: Date(timeIntervalSince1970: 0)
+            remarkCounter: 0, createdAt: Date(timeIntervalSince1970: 0), updatedAt: Date(timeIntervalSince1970: 0)
         )
     }
 

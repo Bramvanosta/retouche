@@ -13,6 +13,8 @@ public struct Project: Codable, Hashable, Sendable, Identifiable {
     /// Number of the last remark created in the project.
     public var remarkCounter: Int
     public var createdAt: Date
+    /// When its name or its rules last changed: with iCloud sync, the latest change wins.
+    public var updatedAt: Date
 }
 
 /// A window capture, which holds one or more remarks.
@@ -44,6 +46,8 @@ public struct Capture: Codable, Hashable, Sendable, Identifiable {
 /// A remark: a shape on a capture, a note, a status.
 public struct Remark: Codable, Hashable, Sendable, Identifiable {
     public var id: Int64?
+    /// The same on every Mac, unlike `id` and `sequence`.
+    public var uuid: String = UUID().uuidString.lowercased()
     public var projectId: Int64
     /// Number within the project: 12 for `MA-12`.
     public var sequence: Int
@@ -63,11 +67,16 @@ public enum EventKind: String, Codable, Hashable, Sendable {
     case created
     case comment
     case statusChange = "status_change"
+    /// The remark got a new number: another Mac had given its number to an earlier remark.
+    /// `body` holds the former ID.
+    case renumbered
 }
 
 /// One entry in a remark's history.
 public struct RemarkEvent: Codable, Hashable, Sendable, Identifiable {
     public var id: Int64?
+    /// The same on every Mac, unlike `id`.
+    public var uuid: String = UUID().uuidString.lowercased()
     public var remarkId: Int64
     public var author: Author
     public var kind: EventKind
@@ -78,6 +87,9 @@ public struct RemarkEvent: Codable, Hashable, Sendable, Identifiable {
     public var files: [String]?
     public var commitSha: String?
     public var createdAt: Date
+    /// A status change that did not apply: on another Mac, an earlier change had already
+    /// moved the remark to a status this one cannot follow.
+    public var overridden: Bool = false
 }
 
 // MARK: - Persistence

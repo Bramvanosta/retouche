@@ -141,9 +141,9 @@ struct BrowserURLTests {
 @Suite("Project choice")
 struct ProjectChoiceTests {
     let projects = [
-        Project(id: 1, key: "MA", name: "My App", repoPath: nil, rules: [.url("localhost:3000")], remarkCounter: 0, createdAt: Date()),
-        Project(id: 2, key: "SH", name: "Shop", repoPath: nil, rules: [.bundleId("com.example.shop")], remarkCounter: 0, createdAt: Date()),
-        Project(id: 3, key: "DOC", name: "Docs", repoPath: nil, rules: [], remarkCounter: 0, createdAt: Date()),
+        Project(id: 1, key: "MA", name: "My App", repoPath: nil, rules: [.url("localhost:3000")], remarkCounter: 0, createdAt: Date(), updatedAt: Date()),
+        Project(id: 2, key: "SH", name: "Shop", repoPath: nil, rules: [.bundleId("com.example.shop")], remarkCounter: 0, createdAt: Date(), updatedAt: Date()),
+        Project(id: 3, key: "DOC", name: "Docs", repoPath: nil, rules: [], remarkCounter: 0, createdAt: Date(), updatedAt: Date()),
     ]
 
     @Test("A matching rule wins over the last project used")

@@ -36,7 +36,7 @@ struct ProjectResolutionTests {
     }
 
     private func project(_ key: String, _ name: String, repo: String? = nil) -> Project {
-        Project(id: nil, key: key, name: name, repoPath: repo, rules: [], remarkCounter: 0, createdAt: Date())
+        Project(id: nil, key: key, name: name, repoPath: repo, rules: [], remarkCounter: 0, createdAt: Date(), updatedAt: Date())
     }
 
     @Test("A project named explicitly wins, whatever the directory")

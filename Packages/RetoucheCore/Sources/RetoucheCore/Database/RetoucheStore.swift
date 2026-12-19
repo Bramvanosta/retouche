@@ -187,16 +187,18 @@ public final class RetoucheStore: Sendable {
             }
             var project = Project(
                 id: nil, key: key, name: name, repoPath: repoPath,
-                rules: rules, remarkCounter: 0, createdAt: createdAt
+                rules: rules, remarkCounter: 0, createdAt: createdAt, updatedAt: createdAt
             )
             try project.insert(db)
+            try Self.enqueue(db, [.project(key)])
             return project
         }
     }
 
     /// Saves a project's name, repository and rules. Its key and counter never change.
+    /// The repository is this Mac's own: iCloud sync shares the name and the rules only.
     @discardableResult
-    public func updateProject(_ project: Project) throws -> Project {
+    public func updateProject(_ project: Project, at date: Date = Date()) throws -> Project {
         for rule in project.rules {
             try rule.validate()
         }
@@ -204,10 +206,17 @@ public final class RetoucheStore: Sendable {
             guard let id = project.id, var stored = try Project.fetchOne(db, id: id) else {
                 throw StoreError.projectNotFound(project.key)
             }
+            let shared = stored.name != project.name || stored.rules != project.rules
             stored.name = project.name
             stored.repoPath = project.repoPath
             stored.rules = project.rules
+            if shared {
+                stored.updatedAt = date
+            }
             try stored.update(db)
+            if shared {
+                try Self.enqueue(db, [.project(stored.key)])
+            }
             return stored
         }
     }
@@ -302,6 +311,7 @@ public final class RetoucheStore: Sendable {
                 imagePath: draft.imagePath
             )
             try capture.insert(db)
+            var changes: [SyncRecordID] = [.capture(capture.id)]
 
             var items: [RemarkItem] = []
             for (index, (shape, note)) in zip(shapes, notesToSave).enumerated() {
@@ -326,9 +336,11 @@ public final class RetoucheStore: Sendable {
                     createdAt: draft.createdAt
                 )
                 try event.insert(db)
+                changes += [.remark(remark.uuid), .event(event.uuid)]
                 items.append(RemarkItem(remark: remark, projectKey: project.key))
             }
             try project.update(db)
+            try Self.enqueue(db, changes)
             return SavedCapture(capture: capture, remarks: items)
         }
     }
@@ -389,9 +401,10 @@ public final class RetoucheStore: Sendable {
             guard let capture = try Capture.fetchOne(db, key: remark.captureId) else {
                 throw StoreError.remarkNotFound(remarkID.description)
             }
+            // By date: an event that came from another Mac may have been stored after later ones.
             let events = try RemarkEvent
                 .filter(Column("remark_id") == remark.id)
-                .order(Column("id"))
+                .order(Column("created_at"), Column("id"))
                 .fetchAll(db)
             return RemarkDetail(
                 item: RemarkItem(remark: remark, projectKey: project.key),
@@ -438,6 +451,7 @@ public final class RetoucheStore: Sendable {
                 commitSha: commitSha.trimmedNonEmpty, createdAt: date
             )
             try event.insert(db)
+            try Self.enqueue(db, [.event(event.uuid)])
             return RemarkItem(remark: remark, projectKey: project.key)
         }
     }
@@ -462,6 +476,7 @@ public final class RetoucheStore: Sendable {
                 createdAt: date
             )
             try event.insert(db)
+            try Self.enqueue(db, [.event(event.uuid)])
             return event
         }
     }
@@ -530,7 +545,7 @@ public final class RetoucheStore: Sendable {
         return remarkID
     }
 
-    private static func fetch(_ db: Database, _ remarkID: RemarkID) throws -> (Remark, Project) {
+    static func fetch(_ db: Database, _ remarkID: RemarkID) throws -> (Remark, Project) {
         guard let project = try Project.filter(Column("key") == remarkID.projectKey).fetchOne(db),
               let remark = try Remark
                 .filter(Column("project_id") == project.id && Column("sequence") == remarkID.sequence)

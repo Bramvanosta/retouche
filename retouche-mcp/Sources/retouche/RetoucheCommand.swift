@@ -255,11 +255,13 @@ struct ShowCommand: ParsableCommand {
             switch event.kind {
             case .created: line += "  created"
             case .comment: line += "  commented"
+            case .renumbered: line += "  renumbered, formerly \(event.body ?? "?")"
             case .statusChange:
                 line += "  \(event.fromStatus?.rawValue ?? "?") → \(event.toStatus?.rawValue ?? "?")"
             }
+            if event.overridden { line += "  (not applied: a change made on another Mac came first)" }
             print(line)
-            if let body = event.body { print("    \(body.replacingOccurrences(of: "\n", with: "\n    "))") }
+            if let body = event.body, event.kind != .renumbered { print("    \(body.replacingOccurrences(of: "\n", with: "\n    "))") }
             if let files = event.files { print("    Files: \(files.joined(separator: ", "))") }
             if let commit = event.commitSha { print("    Commit: \(commit)") }
         }

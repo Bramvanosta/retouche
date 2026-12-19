@@ -25,3 +25,35 @@ extension RetoucheStore {
         }
     }
 }
+
+#if canImport(CoreGraphics) && canImport(ImageIO)
+import CoreGraphics
+import GRDB
+import ImageIO
+
+extension RetoucheStore {
+    /// Draws the focus and close-up images of a capture's remarks from its original image,
+    /// on a Mac that received the capture from another one. Remarks still on their way leave
+    /// their numbers empty: drawing again once they arrive completes the images.
+    public func renderRemarkImages(captureId: String, dataDirectory: URL = RetoucheStore.defaultDirectory()) throws {
+        let found = try writer.read { db -> (Capture, [Remark])? in
+            guard let capture = try Capture.fetchOne(db, key: captureId) else { return nil }
+            return (capture, try Remark.filter(Column("capture_id") == captureId).fetchAll(db))
+        }
+        guard let (capture, remarks) = found, let count = remarks.map(\.number).max(), count > 0 else { return }
+        let url = dataDirectory.appendingPathComponent(capture.imagePath)
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return }
+        var shapes = Array(repeating: Shape.window, count: count)
+        for remark in remarks where remark.number >= 1 {
+            shapes[remark.number - 1] = remark.shape
+        }
+        let files = try AnnotationRenderer.remarkImages(
+            captureId: captureId, image: image, shapes: shapes, scale: capture.scale
+        )
+        for (path, data) in files {
+            try data.write(to: dataDirectory.appendingPathComponent(path), options: .atomic)
+        }
+    }
+}
+#endif
