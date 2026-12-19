@@ -34,6 +34,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         KeyboardShortcuts.onKeyDown(for: .newRemark) { [weak self] in
             self?.capture.start()
         }
+        if SyncController.isEntitled {
+            NSApplication.shared.registerForRemoteNotifications()
+            Task { await SyncController.shared.start() }
+        }
         updateWaitingCount()
         waitingTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateWaitingCount() }
@@ -94,6 +98,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// The remarks that wait for the user, at the top of the menu, read again each time it opens.
     func menuNeedsUpdate(_ menu: NSMenu) {
+        // Opening the menu asks iCloud for news, for the next time it opens.
+        Task { await SyncController.shared.syncNow() }
         for item in menu.items where item.tag == Self.waitingTag {
             menu.removeItem(item)
         }

@@ -10,7 +10,7 @@ enum SettingsWindow {
         let tabs = NSTabViewController()
         tabs.tabStyle = .toolbar
         tabs.addTabViewItem(pane("General", systemImage: "gearshape",
-                                 GeneralSettingsView().frame(width: 560, height: 280)))
+                                 GeneralSettingsView().frame(width: 560, height: 360)))
         tabs.addTabViewItem(pane("Projects", systemImage: "folder",
                                  ProjectsSettingsView().frame(width: 700, height: 460)))
         let window = NSWindow(contentViewController: tabs)
@@ -37,6 +37,7 @@ enum SettingsWindow {
 struct GeneralSettingsView: View {
     @State private var loginItemStatus = SMAppService.mainApp.status
     @State private var errorMessage: String?
+    private let sync = SyncStatus.shared
 
     var body: some View {
         Form {
@@ -68,6 +69,26 @@ struct GeneralSettingsView: View {
             }
 
             Section {
+                Toggle("Sync with iCloud", isOn: Binding(
+                    get: { sync.isEnabled },
+                    set: { enabled in
+                        sync.isEnabled = enabled
+                        Task { await SyncController.shared.setEnabled(enabled) }
+                    }
+                ))
+                .disabled(!sync.isAvailable)
+                if let problem = sync.problem {
+                    Label(problem, systemImage: "exclamationmark.icloud")
+                        .foregroundStyle(.red)
+                        .font(.callout)
+                }
+            } footer: {
+                Text(syncFooter)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
                 LabeledContent("Screen Recording") {
                     if ScreenRecordingPermission.isGranted {
                         Label("Allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
@@ -79,6 +100,16 @@ struct GeneralSettingsView: View {
         }
         .formStyle(.grouped)
         .onAppear { loginItemStatus = SMAppService.mainApp.status }
+    }
+
+    private var syncFooter: String {
+        if !sync.isAvailable {
+            return "This build is not signed for iCloud."
+        }
+        if sync.isEnabled, let lastSync = sync.lastSync {
+            return "Last synced \(lastSync.formatted(.relative(presentation: .named)))."
+        }
+        return "The remarks, their captures and their history, on every Mac signed in to your iCloud account. Each Mac keeps its own repository folders. Retouche must be open to sync."
     }
 
     private func setOpenAtLogin(_ enabled: Bool) {
