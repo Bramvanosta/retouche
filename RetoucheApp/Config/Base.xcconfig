@@ -26,9 +26,20 @@ ENABLE_USER_SCRIPT_SANDBOXING = NO
 
 // Without Local.xcconfig, the app is signed ad hoc: it builds anywhere, but macOS forgets
 // the Screen Recording permission after every build. Local.xcconfig signs it with a certificate.
-CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY = -
 DEVELOPMENT_TEAM =
+
+// iCloud sync needs a provisioning profile, which an ad hoc build cannot have: without iCloud,
+// Settings shows sync as unavailable. RETOUCHE_ICLOUD = YES in Local.xcconfig signs a local build
+// with iCloud, against the container's development environment; Xcode makes the profile
+// (xcodebuild needs -allowProvisioningUpdates). See docs/icloud-sync.md.
+RETOUCHE_ICLOUD = NO
+CODE_SIGN_STYLE = $(RETOUCHE_SIGN_STYLE_$(RETOUCHE_ICLOUD))
+CODE_SIGN_ENTITLEMENTS = $(RETOUCHE_ENTITLEMENTS_$(RETOUCHE_ICLOUD))
+RETOUCHE_SIGN_STYLE_NO = Manual
+RETOUCHE_SIGN_STYLE_YES = Automatic
+RETOUCHE_ENTITLEMENTS_NO = Retouche/Retouche.entitlements
+RETOUCHE_ENTITLEMENTS_YES = Retouche/Retouche-iCloud.entitlements
 
 // The app's icon: Retouche/AppIcon.icon, made with Icon Composer (macOS 26 renders it with
 // its own materials; Xcode also makes the icon of earlier macOS versions from it).

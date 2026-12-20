@@ -26,7 +26,9 @@ die() {
 }
 
 # No get-task-allow (which Xcode adds to an ad hoc build): the app is built as it ships.
-settings=(CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO RETOUCHE_LOCKED_PACKAGES=YES)
+# Signed ad hoc without iCloud, whatever Local.xcconfig says: a release gets iCloud from
+# scripts/sign-macos.mjs, with its Developer ID profile.
+settings=(CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= RETOUCHE_ICLOUD=NO CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO RETOUCHE_LOCKED_PACKAGES=YES)
 if [ -n "${1:-}" ] && [ "$1" != --update-packages ]; then
   out=$(node scripts/version.mjs "$1") || die "$1 is not a release tag"
   version=$(sed -n 's/^version=//p' <<<"$out")
