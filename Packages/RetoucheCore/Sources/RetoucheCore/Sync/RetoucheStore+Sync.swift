@@ -9,9 +9,12 @@ import GRDB
 /// - `syncRecord(for:)` reads a record as it stands, when the engine sends it;
 /// - `applySyncRecords(_:)` merges what another Mac sent.
 ///
-/// Nothing is ever deleted, so only additions and changes travel. Captures, remarks and
-/// events never change once written, except a remark's number; a project's name and rules
-/// go by the latest change. A remark's status is worked out from its history (`RemarkReplay`).
+/// Captures, remarks and events never change once written, except a remark's number; a
+/// project's name and rules go by the latest change. A remark's status is worked out from its
+/// history (`RemarkReplay`). The one deletion is a project's: its record stays in iCloud with
+/// the date of the deletion, its other records leave, and every Mac deletes what it had of it.
+/// A record of the project made before that date never comes back; a project made again
+/// with the same key afterwards is a new one.
 extension RetoucheStore {
     // MARK: - Settings
 
@@ -73,9 +76,11 @@ extension RetoucheStore {
     public func pendingSyncChanges(limit: Int = 1000) throws -> [PendingSyncChange] {
         try writer.read { db in
             try Row.fetchAll(
-                db, sql: "SELECT seq, record_name FROM sync_outbox ORDER BY seq LIMIT ?", arguments: [limit]
+                db, sql: "SELECT seq, record_name, deletion FROM sync_outbox ORDER BY seq LIMIT ?", arguments: [limit]
             ).compactMap { row in
-                SyncRecordID(recordName: row["record_name"]).map { PendingSyncChange(seq: row["seq"], id: $0) }
+                SyncRecordID(recordName: row["record_name"]).map {
+                    PendingSyncChange(seq: row["seq"], id: $0, isDeletion: row["deletion"])
+                }
             }
         }
     }
@@ -97,6 +102,18 @@ extension RetoucheStore {
     }
 
     // MARK: - Receiving
+
+    /// Forgets records iCloud no longer has that still wait for the ones they depend on:
+    /// they belonged to a project deleted meanwhile.
+    public func forgetSyncRecords(_ names: [String]) throws {
+        guard !names.isEmpty else { return }
+        try writer.write { db in
+            try db.execute(
+                sql: "DELETE FROM sync_inbox WHERE record_name IN (\(databaseQuestionMarks(count: names.count)))",
+                arguments: StatementArguments(names)
+            )
+        }
+    }
 
     /// Merges records sent by another Mac, in any order: one that depends on a record not
     /// received yet (a remark before its capture) waits in `sync_inbox` for a later call.
@@ -157,19 +174,84 @@ extension RetoucheStore {
     }
 
     /// Records changes to send, when sync is on. Called in the transaction that makes them.
-    static func enqueue(_ db: Database, _ ids: [SyncRecordID]) throws {
+    static func enqueue(_ db: Database, _ ids: [SyncRecordID], deletion: Bool = false) throws {
         guard !ids.isEmpty, try isSyncEnabled(db) else { return }
         for id in ids {
-            try db.execute(sql: "INSERT INTO sync_outbox (record_name) VALUES (?)", arguments: [id.recordName])
+            try db.execute(
+                sql: "INSERT INTO sync_outbox (record_name, deletion) VALUES (?, ?)",
+                arguments: [id.recordName, deletion]
+            )
         }
     }
 
     private static func enqueueAll(_ db: Database) throws {
         var ids: [SyncRecordID] = try String.fetchAll(db, sql: "SELECT key FROM project ORDER BY id").map { .project($0) }
+        ids += try String.fetchAll(
+            db, sql: "SELECT key FROM project_deletion WHERE key NOT IN (SELECT key FROM project) ORDER BY key"
+        ).map { .project($0) }
         ids += try String.fetchAll(db, sql: "SELECT id FROM capture ORDER BY created_at").map { .capture($0) }
         ids += try String.fetchAll(db, sql: "SELECT uuid FROM remark ORDER BY id").map { .remark($0) }
         ids += try String.fetchAll(db, sql: "SELECT uuid FROM remark_event ORDER BY id").map { .event($0) }
         try enqueue(db, ids)
+        let deleted = try String.fetchAll(db, sql: "SELECT record_name FROM sync_tombstone ORDER BY record_name")
+        try enqueue(db, deleted.compactMap(SyncRecordID.init(recordName:)), deletion: true)
+    }
+
+    // MARK: Deletion
+
+    /// When the project of this key was last deleted, on any Mac.
+    static func deletion(_ db: Database, key: String) throws -> Date? {
+        try Date.fetchOne(db, sql: "SELECT deleted_at FROM project_deletion WHERE key = ?", arguments: [key])
+    }
+
+    static func isTombstoned(_ db: Database, _ id: SyncRecordID) throws -> Bool {
+        try Bool.fetchOne(
+            db, sql: "SELECT EXISTS (SELECT 1 FROM sync_tombstone WHERE record_name = ?)", arguments: [id.recordName]
+        ) ?? false
+    }
+
+    /// Records deleted on this Mac: their copies are left aside when they arrive, and iCloud drops them.
+    static func tombstone(_ db: Database, _ ids: [SyncRecordID]) throws {
+        for id in ids {
+            try db.execute(sql: "INSERT OR IGNORE INTO sync_tombstone (record_name) VALUES (?)", arguments: [id.recordName])
+        }
+        try enqueue(db, ids, deletion: true)
+    }
+
+    /// Deletes a project and what it holds, as of `deletedAt`: its captures, remarks and history
+    /// leave iCloud, and its record there carries the deletion. Returns the IDs of its captures,
+    /// whose image folders are to be removed.
+    static func removeProject(_ db: Database, _ project: Project, deletedAt: Date) throws -> [String] {
+        guard let projectId = project.id else { return [] }
+        let captures = try String.fetchAll(db, sql: "SELECT id FROM capture WHERE project_id = ?", arguments: [projectId])
+        let remarks = try String.fetchAll(db, sql: "SELECT uuid FROM remark WHERE project_id = ?", arguments: [projectId])
+        let events = try String.fetchAll(
+            db,
+            sql: "SELECT uuid FROM remark_event WHERE remark_id IN (SELECT id FROM remark WHERE project_id = ?)",
+            arguments: [projectId]
+        )
+        try tombstone(db, captures.map(SyncRecordID.capture) + remarks.map(SyncRecordID.remark) + events.map(SyncRecordID.event))
+        try db.execute(
+            sql: """
+            INSERT INTO project_deletion (key, deleted_at) VALUES (?, ?)
+            ON CONFLICT (key) DO UPDATE SET deleted_at = MAX(deleted_at, excluded.deleted_at)
+            """,
+            arguments: [project.key, deletedAt]
+        )
+        // Captures, remarks and history go with it (foreign keys, on delete cascade).
+        _ = try project.delete(db)
+        try enqueue(db, [.project(project.key)])
+        return captures
+    }
+
+    /// A record of a project deleted after it was made: left aside, and dropped from iCloud.
+    private static func isFromDeletedProject(
+        _ db: Database, _ record: SyncRecord, key: String, createdAt: Date, result: inout SyncApplyResult
+    ) throws -> Bool {
+        guard let deletedAt = try deletion(db, key: key.uppercased()), createdAt <= deletedAt else { return false }
+        try tombstone(db, [record.id])
+        result.discarded += 1
+        return true
     }
 
     private static func json<T: Encodable>(_ value: T) throws -> String {
@@ -190,7 +272,15 @@ extension RetoucheStore {
         }
         switch id.type {
         case .project:
-            guard let project = try Project.filter(Column("key") == id.id).fetchOne(db) else { return nil }
+            let deletedAt = try deletion(db, key: id.id)
+            if let deletedAt { fields["deletedAt"] = .date(deletedAt) }
+            guard let project = try Project.filter(Column("key") == id.id).fetchOne(db) else {
+                // Deleted: the record says when, for the Macs that still have it.
+                guard let deletedAt else { return nil }
+                fields["key"] = .string(id.id)
+                fields["updatedAt"] = .date(deletedAt)
+                break
+            }
             fields["key"] = .string(project.key)
             fields["name"] = .string(project.name)
             fields["rules"] = .string(try json(project.rules))
@@ -257,9 +347,37 @@ extension RetoucheStore {
 
     private static func applyProject(_ db: Database, _ record: SyncRecord, result: inout SyncApplyResult) throws -> Bool {
         let key = record.id.id.uppercased()
-        guard ProjectKey.isValid(key), let name = record.string("name"),
-              let createdAt = record.date("createdAt") else {
+        guard ProjectKey.isValid(key) else {
             result.discarded += 1
+            return true
+        }
+        // The latest deletion, from this Mac or the record: what was made before it goes.
+        let incomingDeletion = record.date("deletedAt")
+        var deletedAt = try deletion(db, key: key)
+        if let incomingDeletion, deletedAt.map({ incomingDeletion > $0 }) ?? true {
+            deletedAt = incomingDeletion
+        }
+        if let deletedAt {
+            if let local = try Project.filter(Column("key") == key).fetchOne(db), local.createdAt <= deletedAt {
+                result.deletedCaptures.formUnion(try removeProject(db, local, deletedAt: deletedAt))
+                result.changed = true
+            } else {
+                try db.execute(
+                    sql: """
+                    INSERT INTO project_deletion (key, deleted_at) VALUES (?, ?)
+                    ON CONFLICT (key) DO UPDATE SET deleted_at = MAX(deleted_at, excluded.deleted_at)
+                    """,
+                    arguments: [key, deletedAt]
+                )
+                if incomingDeletion.map({ deletedAt.timeIntervalSince($0) > 0.001 }) ?? true {
+                    // This Mac knows of a later deletion: iCloud gets it.
+                    try enqueue(db, [.project(key)])
+                }
+            }
+        }
+        guard let name = record.string("name"), let createdAt = record.date("createdAt"),
+              deletedAt.map({ createdAt > $0 }) ?? true else {
+            // A deleted project, or one made before its deletion.
             return true
         }
         let rules = decodeJSON([DetectionRule].self, record.string("rules")) ?? []
@@ -295,6 +413,8 @@ extension RetoucheStore {
             result.discarded += 1
             return true
         }
+        if try isTombstoned(db, record.id) { return discard(&result) }
+        if try isFromDeletedProject(db, record, key: key, createdAt: createdAt, result: &result) { return true }
         guard let project = try Project.filter(Column("key") == key.uppercased()).fetchOne(db),
               let projectId = project.id else { return false }
         let capture = Capture(
@@ -325,6 +445,8 @@ extension RetoucheStore {
             result.discarded += 1
             return true
         }
+        if try isTombstoned(db, record.id) { return discard(&result) }
+        if try isFromDeletedProject(db, record, key: key, createdAt: createdAt, result: &result) { return true }
         guard var project = try Project.filter(Column("key") == key.uppercased()).fetchOne(db),
               let projectId = project.id,
               try Capture.fetchOne(db, key: captureId) != nil else { return false }
@@ -432,6 +554,11 @@ extension RetoucheStore {
             result.discarded += 1
             return true
         }
+        if try isTombstoned(db, record.id) { return discard(&result) }
+        if try isTombstoned(db, .remark(remarkUUID)) {
+            try tombstone(db, [record.id])
+            return discard(&result)
+        }
         guard let remarkId = try Int64.fetchOne(
             db, sql: "SELECT id FROM remark WHERE uuid = ?", arguments: [remarkUUID]
         ) else { return false }
@@ -447,6 +574,11 @@ extension RetoucheStore {
         try event.insert(db)
         touched.insert(remarkId)
         result.changed = true
+        return true
+    }
+
+    private static func discard(_ result: inout SyncApplyResult) -> Bool {
+        result.discarded += 1
         return true
     }
 

@@ -99,6 +99,8 @@ public struct SyncRecord: Hashable, Sendable, Codable {
 public struct PendingSyncChange: Hashable, Sendable {
     public var seq: Int64
     public var id: SyncRecordID
+    /// The record is to be deleted from iCloud, not saved.
+    public var isDeletion = false
 }
 
 /// What applying received records changed.
@@ -109,8 +111,10 @@ public struct SyncApplyResult: Hashable, Sendable {
     public var renumbered: [String: String] = [:]
     /// Records still waiting for the ones they depend on (a remark before its capture).
     public var waiting = 0
-    /// Records that could not be read, left aside.
+    /// Records that could not be read, or that belong to a deleted project, left aside.
     public var discarded = 0
+    /// Captures deleted with their project: their image folders are to be removed.
+    public var deletedCaptures: Set<String> = []
     /// True when anything shown changed.
     public var changed = false
 }

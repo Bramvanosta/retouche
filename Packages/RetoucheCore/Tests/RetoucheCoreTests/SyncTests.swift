@@ -28,14 +28,21 @@ struct SyncTests {
         )).remarks[0].id
     }
 
-    /// Sends what `from` has queued to `to`, as the sync engine would. Returns how many records went.
+    /// Sends what `from` has queued to `to`, as the sync engine would: the records saved, then
+    /// the ones deleted, which `to` learns of as iCloud drops them. Returns how many records went.
     @discardableResult
     private func send(from: RetoucheStore, to: RetoucheStore) throws -> Int {
+        try sendWithResult(from: from, to: to).count
+    }
+
+    private func sendWithResult(from: RetoucheStore, to: RetoucheStore) throws -> (count: Int, result: SyncApplyResult) {
         let pending = try from.pendingSyncChanges()
-        let records = try pending.compactMap { try from.syncRecord(for: $0.id) }
+        let records = try pending.filter { !$0.isDeletion }.compactMap { try from.syncRecord(for: $0.id) }
+        let deleted = pending.filter(\.isDeletion).map(\.id.recordName)
         try from.removePendingSyncChanges(pending)
-        try to.applySyncRecords(records)
-        return records.count
+        let result = try to.applySyncRecords(records)
+        try to.forgetSyncRecords(deleted)
+        return (records.count + deleted.count, result)
     }
 
     /// Sends both ways until nothing is left to send.
@@ -266,5 +273,132 @@ struct SyncTests {
         #expect(outcome.updatedAt == at(5))
         #expect(outcome.overridden == ["f"])
         #expect(RemarkReplay.replay(events.reversed(), createdAt: at(0)) == outcome)
+    }
+
+    // MARK: - Deleting a project
+
+    private func dataFolder() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("retouche-tests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    private func captureFolder(_ store: RetoucheStore, remark id: String, in folder: URL) throws -> URL {
+        let captureId = try #require(try store.remarks().first { $0.id == id }).remark.captureId
+        let url = folder.appendingPathComponent(CaptureFiles.folder(captureId: captureId))
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    @Test("Deleting a project deletes its captures, their images, its remarks and their history; the other projects stay")
+    func deletingAProject() throws {
+        let folder = try dataFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try a.createProject(key: "MA", name: "MyApp", createdAt: at(0))
+        try a.createProject(key: "OT", name: "Other", createdAt: at(0))
+        let first = try capture(on: a, note: "Truncated title", at: at(1))
+        try a.addComment(to: first, by: .user, message: "Still there")
+        let kept = try capture(on: a, key: "OT", note: "Kept", at: at(2))
+        let gone = try captureFolder(a, remark: first, in: folder)
+        let stays = try captureFolder(a, remark: kept, in: folder)
+
+        try a.deleteProject(key: "ma", dataDirectory: folder, at: at(10))
+
+        #expect(try a.project(key: "MA") == nil)
+        #expect(try a.remarks().map(\.id) == ["OT-1"])
+        #expect(try a.writer.read { db in try RemarkEvent.fetchCount(db) } == 1)
+        #expect(!FileManager.default.fileExists(atPath: gone.path))
+        #expect(FileManager.default.fileExists(atPath: stays.path))
+        // Sync is off: nothing to send, but the deletion is kept for when it is turned on.
+        #expect(try a.pendingSyncChanges().isEmpty)
+        #expect(throws: StoreError.projectNotFound("NOPE")) { try a.deleteProject(key: "NOPE", dataDirectory: folder) }
+
+        try a.setSyncEnabled(true)
+        let pending = try a.pendingSyncChanges()
+        let deletions: [String] = pending.filter(\.isDeletion).map(\.id.type.rawValue).sorted()
+        let expected: [String] = [SyncRecordType.capture, .remark, .event, .event].map(\.rawValue).sorted()
+        #expect(deletions == expected)
+        #expect(pending.contains { $0.id == .project("MA") && !$0.isDeletion })
+    }
+
+    @Test("A deletion travels: the other Mac deletes the project and its images, and iCloud keeps only the date")
+    func deletionTravels() throws {
+        try a.setSyncEnabled(true)
+        try b.setSyncEnabled(true)
+        try a.createProject(key: "MA", name: "MyApp", createdAt: at(0))
+        let id = try capture(on: a, note: "Truncated title", at: at(1))
+        try converge()
+        try b.addComment(to: id, by: .user, message: "From B")
+        try converge()
+        let captureId = try #require(try b.remarks().first).remark.captureId
+
+        try a.deleteProject(key: "MA", dataDirectory: try dataFolder(), at: at(100))
+        let tombstone = try #require(try a.syncRecord(for: .project("MA")))
+        #expect(tombstone.date("deletedAt") == at(100))
+        #expect(tombstone.string("name") == nil)
+        #expect(try a.pendingSyncChanges().filter(\.isDeletion).count == 4)
+
+        let (_, result) = try sendWithResult(from: a, to: b)
+        #expect(result.deletedCaptures == [captureId])
+        #expect(try b.project(key: "MA") == nil)
+        #expect(try b.remarks().isEmpty)
+        try converge()
+        #expect(try a.project(key: "MA") == nil)
+    }
+
+    @Test("A remark made before the deletion, on a Mac that did not know of it yet, does not come back")
+    func lateRecordsStayDeleted() throws {
+        for aFirst in [true, false] {
+            let a = try RetoucheStore.inMemory(), b = try RetoucheStore.inMemory()
+            try a.setSyncEnabled(true)
+            try b.setSyncEnabled(true)
+            try a.createProject(key: "MA", name: "MyApp", createdAt: at(0))
+            try capture(on: a, note: "Truncated title", at: at(1))
+            for _ in 0..<3 { try send(from: a, to: b); try send(from: b, to: a) }
+
+            // B, offline, captures; A deletes the project afterwards.
+            try capture(on: b, note: "Made offline", at: at(50))
+            try a.deleteProject(key: "MA", dataDirectory: try dataFolder(), at: at(100))
+
+            if aFirst {
+                try send(from: a, to: b)
+            } else {
+                // A drops B's late remark at once, rather than keep it waiting for its project,
+                // and has iCloud drop it too.
+                try send(from: b, to: a)
+                #expect(try a.applySyncRecords([]).waiting == 0)
+                #expect(try a.pendingSyncChanges().filter(\.isDeletion).map(\.id.type).contains(.capture))
+            }
+            for _ in 0..<5 { try send(from: a, to: b); try send(from: b, to: a) }
+            for store in [a, b] {
+                #expect(try store.project(key: "MA") == nil, "A first: \(aFirst)")
+                #expect(try store.remarks().isEmpty, "A first: \(aFirst)")
+                #expect(try store.applySyncRecords([]).waiting == 0, "A first: \(aFirst)")
+            }
+            let left = try a.pendingSyncChanges().count + b.pendingSyncChanges().count
+            #expect(left == 0, "A first: \(aFirst)")
+        }
+    }
+
+    @Test("A project made again with the same key is a new one, on every Mac")
+    func sameKeyAgain() throws {
+        try a.setSyncEnabled(true)
+        try b.setSyncEnabled(true)
+        try a.createProject(key: "MA", name: "MyApp", createdAt: at(0))
+        try capture(on: a, note: "Old remark", at: at(1))
+        try converge()
+        try a.deleteProject(key: "MA", dataDirectory: try dataFolder(), at: at(100))
+        try converge()
+
+        try b.createProject(key: "MA", name: "MyApp again", createdAt: at(200))
+        let id = try capture(on: b, note: "New remark", at: at(201))
+        #expect(id == "MA-1")
+        try converge()
+        for store in [a, b] {
+            #expect(try store.project(key: "MA")?.name == "MyApp again")
+            #expect(try notes(store) == ["MA-1": "New remark"])
+        }
+        // The record keeps the deletion, for a Mac that still has the old project.
+        #expect(try b.syncRecord(for: .project("MA"))?.date("deletedAt") == at(100))
     }
 }

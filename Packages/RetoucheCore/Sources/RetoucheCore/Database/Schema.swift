@@ -110,6 +110,22 @@ enum Schema {
             }
         }
 
+        // Deleting a project: when, by key, so the other Macs delete it too and records made
+        // before it no longer come back; the records deleted, so their late copies do not either.
+        // A change to send can be a deletion.
+        migrator.registerMigration("v3-deletion") { db in
+            try db.create(table: "project_deletion") { t in
+                t.primaryKey("key", .text)
+                t.column("deleted_at", .datetime).notNull()
+            }
+            try db.create(table: "sync_tombstone") { t in
+                t.primaryKey("record_name", .text)
+            }
+            try db.alter(table: "sync_outbox") { t in
+                t.add(column: "deletion", .boolean).notNull().defaults(to: false)
+            }
+        }
+
         return migrator
     }
 }
