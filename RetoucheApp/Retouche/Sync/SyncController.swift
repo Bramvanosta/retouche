@@ -33,6 +33,8 @@ actor SyncController: CKSyncEngineDelegate {
     static let containerIdentifier = "iCloud.\(Bundle.main.bundleIdentifier ?? "app.retouche.Retouche")"
     private static let stateKey = "engineState"
     private static let zoneTokenKey = "zoneChangeToken"
+    /// Records the server refused (a field the production schema lacks): sent again at the next launch.
+    private static let refusedKey = "refusedRecords"
     private static let zoneID = CKRecordZone.ID(zoneName: "Retouche", ownerName: CKCurrentUserDefaultName)
     /// What sync does, for Console or `log stream --predicate 'subsystem == "app.retouche.Retouche"'`.
     private static let log = Logger(subsystem: "app.retouche.Retouche", category: "sync")
@@ -71,6 +73,14 @@ actor SyncController: CKSyncEngineDelegate {
         Self.log.info("Started, \(saved == nil ? "first sync" : "resuming", privacy: .public)")
         if saved == nil {
             engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: Self.zoneID))])
+        }
+        let refused = refusedRecords(in: store)
+        if !refused.isEmpty {
+            Self.log.info("\(refused.count) refused records to send again")
+            engine.state.add(pendingRecordZoneChanges: refused.map {
+                .saveRecord(CKRecord.ID(recordName: $0, zoneID: Self.zoneID))
+            })
+            try? store.setSyncSetting(Self.refusedKey, nil)
         }
         drain()
         // A resumed engine fetches only when a push says the database changed: what changed
@@ -270,6 +280,7 @@ actor SyncController: CKSyncEngineDelegate {
         }
         var serverCopies: [CKRecord] = []
         var retry: [CKRecord.ID] = []
+        var refused: [String] = []
         var zoneMissing = false
         for failure in sent.failedRecordSaves {
             let recordID = failure.record.recordID
@@ -291,11 +302,20 @@ actor SyncController: CKSyncEngineDelegate {
             case .unknownItem:
                 serverRecords[recordID.recordName] = nil
                 retry.append(recordID)
+            case .batchRequestFailed:
+                // Another record of the batch was refused, and the zone saves a batch whole.
+                retry.append(recordID)
             default:
-                // The engine retries network and account errors by itself.
+                // The engine retries network and account errors by itself. Anything else (a field
+                // the production schema lacks) waits for the next launch, after a fix.
                 Self.log.error("\(recordID.recordName, privacy: .public) not saved: \(failure.error, privacy: .public)")
+                refused.append(recordID.recordName)
                 await report { $0.problem = failure.error.localizedDescription }
             }
+        }
+        if !refused.isEmpty, let store {
+            let all = Set(refusedRecords(in: store)).union(refused).sorted()
+            try? store.setSyncSetting(Self.refusedKey, try? JSONEncoder().encode(all))
         }
         Self.log.info("Saved \(sent.savedRecords.count) records, \(sent.failedRecordSaves.count) failed")
         if !serverCopies.isEmpty {
@@ -307,6 +327,10 @@ actor SyncController: CKSyncEngineDelegate {
         if !retry.isEmpty {
             engine.state.add(pendingRecordZoneChanges: retry.map { .saveRecord($0) })
         }
+    }
+
+    private func refusedRecords(in store: RetoucheStore) -> [String] {
+        (try? store.syncSetting(Self.refusedKey)).flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
     }
 
     private func remember(_ record: CKRecord) {
