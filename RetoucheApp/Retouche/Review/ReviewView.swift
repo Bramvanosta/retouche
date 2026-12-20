@@ -26,9 +26,34 @@ struct ReviewView: View {
         .navigationTitle(model.sourceTitle)
         .navigationSubtitle(model.summaries.count == 1 ? "1 remark" : "\(model.summaries.count) remarks")
         .searchable(text: $model.searchText, prompt: "ID or note")
+        .toolbar { remarkButtons }
         .frame(minWidth: 1000, minHeight: 620)
         .onAppear { model.start() }
         .onDisappear { model.stop() }
+    }
+
+    /// Always in the toolbar, disabled without a remark shown: the filter beside them stays put.
+    @ToolbarContentBuilder
+    private var remarkButtons: some ToolbarContent {
+        let id = model.shown?.detail.item.id
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button {
+                guard let id else { return }
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString("/retouche \(id)", forType: .string)
+            } label: {
+                Label(id.map { "Copy /retouche \($0)" } ?? "Copy /retouche", systemImage: "doc.on.doc")
+            }
+            .help(id.map { "Copy /retouche \($0), to paste in Claude Code" } ?? "Copy the /retouche command of the remark shown")
+            .disabled(id == nil)
+            Button {
+                model.openImage()
+            } label: {
+                Label("Open Capture", systemImage: "photo")
+            }
+            .help("Open the capture in Preview")
+            .disabled(id == nil)
+        }
     }
 
     private var sidebar: some View {
@@ -179,23 +204,6 @@ private struct RemarkDetailView: View {
                 .padding(.vertical, 12)
                 .background(.bar)
                 .overlay(alignment: .top) { Divider() }
-        }
-        .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-                Button {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString("/retouche \(detail.item.id)", forType: .string)
-                } label: {
-                    Label("Copy /retouche \(detail.item.id)", systemImage: "doc.on.doc")
-                }
-                .help("Copy /retouche \(detail.item.id), to paste in Claude Code")
-                Button {
-                    model.openImage()
-                } label: {
-                    Label("Open Capture", systemImage: "photo")
-                }
-                .help("Open the capture in Preview")
-            }
         }
     }
 
