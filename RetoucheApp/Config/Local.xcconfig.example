@@ -10,5 +10,6 @@ DEVELOPMENT_TEAM = ABCDE12345
 // PRODUCT_BUNDLE_IDENTIFIER = com.example.Retouche
 
 // Optional: sign with iCloud, to try sync (docs/icloud-sync.md). Needs your developer account
-// in Xcode and an App ID with iCloud; build with xcodebuild -allowProvisioningUpdates.
+// in Xcode, and DEVELOPMENT_TEAM set to the team of the App ID with iCloud; build with
+// xcodebuild -allowProvisioningUpdates -allowProvisioningDeviceRegistration.
 // RETOUCHE_ICLOUD = YES

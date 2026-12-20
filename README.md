@@ -63,6 +63,8 @@ xcodebuild -project RetoucheApp/Retouche.xcodeproj -scheme Retouche -configurati
 
 Or open `RetoucheApp/Retouche.xcodeproj` in Xcode and run the Retouche scheme. The build also compiles `retouche-mcp` and puts it inside the app, in `Retouche.app/Contents/MacOS/retouche-mcp`: the first build takes a few minutes.
 
+A local build has no iCloud sync, unless you sign it for iCloud: see [docs/icloud-sync.md](docs/icloud-sync.md#a-local-build-with-icloud).
+
 Debug builds have a demo mode, to look at the editor, the review window, the settings or the menu without Screen Recording and without touching your data: see `RetoucheApp/Retouche/DemoMode.swift`.
 
 Run it from the build folder: `/Applications` is for the release (see [Install](#install)), which updates itself. `scripts/build-app.sh` builds the app as CI and releases do (universal, signed ad hoc).
@@ -95,7 +97,9 @@ The menu bar menu starts with the remarks that wait for you, the latest first: c
 
 ⌘↩ runs the first one. Comment adds to the history without changing the status. The search field filters the list by ID or note. Copy `/retouche MA-12`, in the toolbar, puts the command to paste in Claude Code on the clipboard. The window follows the database: what Claude does shows up within two seconds, and the number of remarks waiting for you shows next to the menu bar icon.
 
-Settings holds the shortcut, opening at login, and the projects: their name, repository folder and detection rules. Open Data Folder shows the database and the images.
+Settings holds the shortcut, opening at login, iCloud sync, and the projects: their name, repository folder and detection rules. Open Data Folder shows the database and the images.
+
+**Sync with iCloud** (Settings → General) gives every Mac of your iCloud account the same remarks: capture on the Mac you test on, and Claude finds them on the Mac it works on; what it does comes back within seconds. The app must be open on both Macs. How it works and how it merges what two Macs did at once: [docs/icloud-sync.md](docs/icloud-sync.md).
 
 The window to capture is chosen as soon as you press the shortcut: the app in front, then its front window of normal level. Retouche never captures its own windows.
 
