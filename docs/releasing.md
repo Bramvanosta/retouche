@@ -68,11 +68,11 @@ Sparkle decides what is newer by `CFBundleVersion`, so it grows with every tag: 
 `scripts/sign-macos.mjs`, in order:
 
 1. the app must be the tag's version, and universal;
-2. every piece of code it carries is signed inside-out with the Developer ID, the hardened runtime and a secure timestamp. That means Sparkle's `Installer.xpc` and `Downloader.xpc` (its entitlements kept), `Autoupdate`, `Updater.app` and `Sparkle.framework`, in the order Sparkle's documentation gives, then `retouche-mcp`, then the app, with the entitlements of `RetoucheApp/Retouche/Retouche.entitlements` read from the checkout (Apple events, nothing else). Any other Mach-O file in the app, or one of these missing, stops the signature: teach `NESTED` about it first;
+2. every piece of code it carries is signed inside-out with the Developer ID, the hardened runtime and a secure timestamp. That means Sparkle's `Installer.xpc` and `Downloader.xpc` (its entitlements kept), `Autoupdate`, `Updater.app` and `Sparkle.framework`, in the order Sparkle's documentation gives, then `retouche-mcp`, then the app. The app carries the Developer ID provisioning profile (`Contents/embedded.provisionprofile`) and the entitlements of `RetoucheApp/Retouche/Retouche-DeveloperID.entitlements`, read from the checkout, `$(TEAM_ID)` replaced by `APPLE_TEAM_ID`: Apple events, and iCloud on the container's production environment ([iCloud sync](icloud-sync.md)). Before anything is signed, the profile must be a Developer ID profile of the team, for the app's bundle ID, not expired, allowing every entitlement Apple restricts (the identifiers, iCloud, push). Any other Mach-O file in the app, or one of these missing, stops the signature: teach `NESTED` about it first;
 3. the app is notarized as a `ditto` zip with the App Store Connect key, then stapled;
 4. the update archive `Retouche-<version>.zip` is made from the stapled app, the way Sparkle asks (`ditto -c -k --sequesterRsrc --keepParent`);
 5. the DMG `Retouche-<version>.dmg` (the app and a link to Applications) is made by `hdiutil`, signed, notarized and stapled;
-6. the checks: `codesign --verify --deep --strict`, `APPLE_TEAM_ID`, the Developer ID and the hardened runtime on every signature, the app's entitlements, Gatekeeper (`spctl`: accepted, `source=Notarized Developer ID`) for the app and the DMG, and both tickets.
+6. the checks: `codesign --verify --deep --strict`, `APPLE_TEAM_ID`, the Developer ID and the hardened runtime on every signature, the app's entitlements, value for value, and its profile, Gatekeeper (`spctl`: accepted, `source=Notarized Developer ID`) for the app and the DMG, and both tickets.
 
 The sign job runs no build tool, no package and no Homebrew: checkout, Node (`actions/setup-node`), the artifact, then `node scripts/sign-macos.mjs`, `node scripts/sparkle-eddsa.mjs`, `bash scripts/ci-keychain.sh` and the system's tools (`codesign`, `xcrun`, `hdiutil`, `spctl`, `ditto`, `xattr`, `lipo`, `security`, `/usr/bin/openssl`, `/usr/bin/tar`). Those scripts import Node.js built-ins only; `scripts/workflows.test.mjs` walks their imports and fails on anything else.
 
@@ -86,7 +86,7 @@ The signing secrets live in the **`release` environment** (Settings → Environm
 
 | Set | Secrets | Without it |
 |---|---|---|
-| Apple | `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_TEAM_ID`, `APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_API_KEY_P8` | the app is signed ad hoc and the release **stays a draft**: no update, no cask |
+| Apple | `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_TEAM_ID`, `APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_API_KEY_P8`, `APPLE_PROVISIONING_PROFILE` | the app is signed ad hoc and the release **stays a draft**: no update, no cask |
 | Updates | `SPARKLE_PRIVATE_KEY` | the update archive is not made, and the appcast does not move |
 | Tap | `HOMEBREW_TAP_DEPLOY_KEY` | the Homebrew casks are not updated |
 
@@ -98,7 +98,8 @@ It needs a paid Apple Developer account. The same certificate and API key can si
 
 1. developer.apple.com → Certificates → **Developer ID Application**; install it, then export it from Keychain Access **with its private key and Apple's Developer ID intermediate certificate** as a `.p12` with a password.
 2. App Store Connect → Users and Access → Integrations → **App Store Connect API** → a *Team key* with the *Developer* role; download its `AuthKey_<id>.p8` (once only) and note its key id and the issuer id.
-3. Secrets of the `release` environment:
+3. The App ID `app.retouche.Retouche` with iCloud, and its **Developer ID** provisioning profile: the steps are in [iCloud sync](icloud-sync.md#setup-on-the-apple-developer-portal). The profile lasts years, but a change of the App ID's capabilities makes a new one: replace the secret.
+4. Secrets of the `release` environment:
    - `APPLE_CERTIFICATE` = `base64 -i cert.p12`
    - `APPLE_CERTIFICATE_PASSWORD` = that password
    - `APPLE_SIGNING_IDENTITY` = `Developer ID Application: <Name> (<TEAMID>)`
@@ -106,10 +107,11 @@ It needs a paid Apple Developer account. The same certificate and API key can si
    - `APPLE_API_KEY` = the key id
    - `APPLE_API_ISSUER` = the issuer id
    - `APPLE_API_KEY_P8` = the content of the `.p8`
+   - `APPLE_PROVISIONING_PROFILE` = `base64 -i Retouche_Developer_ID.provisionprofile`
 
    Then delete the files.
 
-In the sign job, the certificate goes into a temporary keychain (`scripts/ci-keychain.sh`). The private key is imported **non-extractable** (`-x`: codesign may use it, nothing can export it). Every password reaches `security` on its standard input rather than its command line. The keychain is deleted in a final step that always runs. The `.p8` is a `0600` file under `$RUNNER_TEMP`, removed with it.
+In the sign job, the certificate goes into a temporary keychain (`scripts/ci-keychain.sh`). The private key is imported **non-extractable** (`-x`: codesign may use it, nothing can export it). Every password reaches `security` on its standard input rather than its command line. The keychain is deleted in a final step that always runs. The `.p8` and the profile are `0600` files under `$RUNNER_TEMP`, removed with it.
 
 An ad hoc build is quarantined once downloaded, and macOS answers *"Apple could not verify that Retouche.app is free of malware"*. For a draft you trust: `xattr -dr com.apple.quarantine /Applications/Retouche.app`, or System Settings → Privacy & Security → *Open Anyway* right after the refused launch.
 

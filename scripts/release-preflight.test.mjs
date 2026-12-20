@@ -29,7 +29,7 @@ test("no secret at all: an ad hoc draft, each missing set said", () => {
 test("a partial set fails, naming what is missing", () => {
   const r = preflight(has(all.filter((n) => n !== "APPLE_API_KEY_P8")), { key: KEY })
   assert.deepEqual(r.errors, [
-    `the Developer ID signature and notarization of the app needs all of ${SETS.apple.names.join(", ")}, or none: missing APPLE_API_KEY_P8`,
+    `the Developer ID signature (with iCloud) and notarization of the app needs all of ${SETS.apple.names.join(", ")}, or none: missing APPLE_API_KEY_P8`,
   ])
 })
 

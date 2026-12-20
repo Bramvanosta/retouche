@@ -13,14 +13,19 @@
 // - `--release`: every piece of code signed inside-out with the Developer ID
 //   (APPLE_SIGNING_IDENTITY, from the job's temporary keychain APPLE_KEYCHAIN),
 //   the hardened runtime and a secure timestamp; the app with the entitlements
-//   of RetoucheApp/Retouche/Retouche.entitlements, read from this checkout, not
-//   from the build; verified; notarized as a ditto zip with an App Store
+//   of RetoucheApp/Retouche/Retouche-DeveloperID.entitlements, read from this
+//   checkout, not from the build, with the team's ID (APPLE_TEAM_ID) where it
+//   says $(TEAM_ID). iCloud needs them, and the Developer ID provisioning
+//   profile that allows them (APPLE_PROVISIONING_PROFILE_PATH), embedded once
+//   checked against the team, the app and these entitlements. Then verified;
+//   notarized as a ditto zip with an App Store
 //   Connect API key (APPLE_API_KEY, APPLE_API_ISSUER, the .p8 at
 //   APPLE_API_KEY_PATH) and stapled. Then the DMG, signed, notarized and
 //   stapled, and the checks: codesign --verify --deep --strict, Gatekeeper
 //   (`source=Notarized Developer ID`), both tickets, APPLE_TEAM_ID and the
-//   hardened runtime on every signature, the app's entitlements.
-//   Without it: signed ad hoc, and an unsigned DMG.
+//   hardened runtime on every signature, the app's entitlements and profile.
+//   Without it: signed ad hoc with RetoucheApp/Retouche/Retouche.entitlements
+//   (no iCloud, which an ad hoc signature cannot have), and an unsigned DMG.
 // - `--update-archive`: Retouche-<version>.zip, the archive Sparkle installs,
 //   made from the app as it ships (stapled, in a release) the way Sparkle
 //   asks (`ditto -c -k --sequesterRsrc --keepParent`). Its EdDSA signature is
@@ -33,22 +38,36 @@
 import { spawnSync } from "node:child_process"
 import {
   closeSync,
+  copyFileSync,
   existsSync,
   lstatSync,
   mkdirSync,
+  mkdtempSync,
   openSync,
   readdirSync,
   readFileSync,
   readSync,
   rmSync,
   symlinkSync,
+  writeFileSync,
 } from "node:fs"
+import { tmpdir } from "node:os"
 import { basename, dirname, join, relative, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..")
 export const PRODUCT = "Retouche"
+/** The entitlements of an ad hoc build. */
 export const ENTITLEMENTS = join(REPO, "RetoucheApp", "Retouche", "Retouche.entitlements")
+/** The entitlements of a release, with $(TEAM_ID) for the team's ID. */
+export const RELEASE_ENTITLEMENTS = join(
+  REPO,
+  "RetoucheApp",
+  "Retouche",
+  "Retouche-DeveloperID.entitlements",
+)
+/** Where a release carries its provisioning profile. */
+export const PROFILE = "Contents/embedded.provisionprofile"
 /** Notarization waits this long for Apple's answer, per submission. */
 const NOTARY_TIMEOUT = "2h"
 /** The architectures every binary of the app carries: a universal app. */
@@ -61,6 +80,7 @@ export const RELEASE_ENV = [
   "APPLE_API_KEY",
   "APPLE_API_ISSUER",
   "APPLE_API_KEY_PATH",
+  "APPLE_PROVISIONING_PROFILE_PATH",
 ]
 
 const SPARKLE = "Contents/Frameworks/Sparkle.framework"
@@ -137,9 +157,132 @@ export function plistValue(app, key) {
   return m[1]
 }
 
-/** The keys of an entitlements file that are set to true. */
-export function entitlementKeys(xml) {
-  return [...xml.matchAll(/<key>([^<]+)<\/key>\s*<true\s*\/>/g)].map((m) => m[1]).sort()
+const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" }
+
+/**
+ * A property list's XML as values: a dict as an object, an array, a string,
+ * true and false, an integer as a number, a date or data as its text.
+ */
+export function parsePlist(xml) {
+  const tokens =
+    xml.replace(/<\?xml[^>]*\?>|<!DOCTYPE[^>]*>|<!--[\s\S]*?-->/g, "").match(/<[^>]+>|[^<]+/g) ?? []
+  let i = 0
+  const blank = () => {
+    while (i < tokens.length && !tokens[i].startsWith("<") && !tokens[i].trim()) i++
+  }
+  const text = (close) => {
+    let t = ""
+    while (i < tokens.length && tokens[i] !== close) t += tokens[i++]
+    if (tokens[i++] !== close) throw new SignError(`not a property list: no ${close}`)
+    return t.replace(/&(amp|lt|gt|quot|apos);/g, (_, e) => ENTITIES[e])
+  }
+  const value = () => {
+    blank()
+    const tag = tokens[i++]
+    switch (tag) {
+      case "<true/>":
+        return true
+      case "<false/>":
+        return false
+      case "<string/>":
+        return ""
+      case "<array/>":
+        return []
+      case "<dict/>":
+        return {}
+      case "<string>":
+        return text("</string>")
+      case "<integer>":
+        return Number(text("</integer>"))
+      case "<date>":
+        return text("</date>")
+      case "<data>":
+        return text("</data>").replace(/\s/g, "")
+      case "<array>": {
+        const items = []
+        for (blank(); tokens[i] !== "</array>"; blank()) {
+          if (i >= tokens.length) throw new SignError("not a property list: no </array>")
+          items.push(value())
+        }
+        i++
+        return items
+      }
+      case "<dict>": {
+        const dict = {}
+        for (blank(); tokens[i] !== "</dict>"; blank()) {
+          if (tokens[i++] !== "<key>") throw new SignError("not a property list: a dict without <key>")
+          const key = text("</key>")
+          dict[key] = value()
+        }
+        i++
+        return dict
+      }
+      default:
+        throw new SignError(`not a property list: ${tag ?? "nothing"}`)
+    }
+  }
+  blank()
+  if (!/^<plist[\s>]/.test(tokens[i++] ?? "")) throw new SignError("not a property list: no <plist>")
+  return value()
+}
+
+/** A value as JSON with the keys of every dict sorted: two equal values give the same text. */
+export function canonical(v) {
+  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`
+  if (v && typeof v === "object")
+    return `{${Object.keys(v)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`)
+      .join(",")}}`
+  return JSON.stringify(v)
+}
+
+/** The release's entitlements, the team's ID in place of $(TEAM_ID), in a file of their own. */
+export function renderEntitlements(team, template = RELEASE_ENTITLEMENTS) {
+  if (!/^[A-Z0-9]+$/.test(team)) throw new SignError("APPLE_TEAM_ID is not a team ID")
+  const xml = readFileSync(template, "utf8").replaceAll("$(TEAM_ID)", team)
+  if (xml.includes("$(")) throw new SignError(`${basename(template)}: a $(…) other than $(TEAM_ID)`)
+  const path = join(mkdtempSync(join(tmpdir(), "retouche-entitlements-")), "Retouche.entitlements")
+  writeFileSync(path, xml)
+  return { path, entitlements: parsePlist(xml) }
+}
+
+/** The property list of a provisioning profile, a signed message that carries it as is. */
+export function profileOf(file) {
+  const raw = readFileSync(file)
+  const start = raw.indexOf("<?xml")
+  const end = raw.indexOf("</plist>")
+  if (start < 0 || end < start) throw new SignError(`${basename(file)}: not a provisioning profile`)
+  return parsePlist(raw.subarray(start, end + "</plist>".length).toString("utf8"))
+}
+
+/** Whether a profile's value of an entitlement allows the value the app is signed with. */
+function allows(granted, wanted) {
+  const one = (g, w) => g === w || (typeof g === "string" && g.endsWith("*") && String(w).startsWith(g.slice(0, -1)))
+  const any = (w) => (Array.isArray(granted) ? granted.some((g) => one(g, w)) : one(granted, w))
+  return Array.isArray(wanted) ? wanted.every(any) : any(wanted)
+}
+
+/**
+ * What keeps a profile from signing the release (none: it fits): another team's,
+ * not a Developer ID profile, expired, or not allowing one of the entitlements
+ * Apple restricts (an identifier, iCloud, push). No team ID is said: the logs are public.
+ */
+export function profileProblems(profile, { team, bundleId, entitlements, now = new Date() }) {
+  const problems = []
+  if (profile.TeamIdentifier?.[0] !== team) problems.push("it is another team's than APPLE_TEAM_ID")
+  if (profile.ProvisionsAllDevices !== true) problems.push("it is not a Developer ID profile")
+  const expires = Date.parse(profile.ExpirationDate)
+  if (!(expires > now.getTime()))
+    problems.push(`it expired on ${profile.ExpirationDate ?? "an unknown date"}`)
+  const granted = profile.Entitlements ?? {}
+  if (granted["com.apple.application-identifier"] !== `${team}.${bundleId}`)
+    problems.push(`it is not ${bundleId}'s`)
+  for (const [key, value] of Object.entries(entitlements)) {
+    if (key !== "com.apple.application-identifier" && !key.startsWith("com.apple.developer.")) continue
+    if (!(key in granted) || !allows(granted[key], value)) problems.push(`it does not allow ${key}`)
+  }
+  return problems
 }
 
 const MACHO = new Set(["feedface", "feedfacf", "cefaedfe", "cffaedfe", "cafebabe", "bebafeca"])
@@ -209,11 +352,14 @@ export function signer(release, env = process.env) {
     throw new SignError(`a release needs ${missing.join(", ")} — nothing was signed`)
   if (!existsSync(env.APPLE_API_KEY_PATH))
     throw new SignError("APPLE_API_KEY_PATH names no file — nothing was signed")
+  if (!existsSync(env.APPLE_PROVISIONING_PROFILE_PATH))
+    throw new SignError("APPLE_PROVISIONING_PROFILE_PATH names no file — nothing was signed")
   return {
     release: true,
     identity: env.APPLE_SIGNING_IDENTITY,
     team: env.APPLE_TEAM_ID,
     keychain: env.APPLE_KEYCHAIN,
+    profile: env.APPLE_PROVISIONING_PROFILE_PATH,
     notary: [
       "--key",
       env.APPLE_API_KEY_PATH,
@@ -349,14 +495,21 @@ export function releaseProblems(
     if (p !== dmg && !/flags=0x[0-9a-f]*\(runtime\)/.test(d.text))
       problems.push(`${basename(p)}: no hardened runtime`)
   }
-  const wanted = entitlementKeys(readFileSync(entitlements, "utf8"))
-  const signed = entitlementKeys(
-    said("codesign", ["-d", "--entitlements", "-", "--xml", app]).text,
-  )
-  if (JSON.stringify(signed) !== JSON.stringify(wanted))
+  const wanted = parsePlist(readFileSync(entitlements, "utf8"))
+  const printed = said("codesign", ["-d", "--entitlements", "-", "--xml", app]).text
+  let signed = {}
+  try {
+    signed = printed.includes("<plist") ? parsePlist(printed.slice(printed.indexOf("<plist"))) : {}
+  } catch {}
+  if (canonical(signed) !== canonical(wanted)) {
+    const keys = (e) => Object.keys(e).sort().join(", ") || "none"
     problems.push(
-      `the app's entitlements are ${signed.join(", ") || "none"}, not ${wanted.join(", ")}`,
+      keys(signed) === keys(wanted)
+        ? `the app's entitlements are ${canonical(signed)}, not ${canonical(wanted)}`
+        : `the app's entitlements are ${keys(signed)}, not ${keys(wanted)}`,
     )
+  }
+  if (!existsSync(join(app, PROFILE))) problems.push(`the app has no ${PROFILE}`)
   const gatekeeper = [
     ["app", ["--assess", "--type", "execute", "-vv", app]],
     ["DMG", ["--assess", "--type", "open", "--context", "context:primary-signature", "-vv", dmg]],
@@ -385,6 +538,8 @@ export function signRelease({
   env = process.env,
   retry,
   entitlements = ENTITLEMENTS,
+  releaseEntitlements = RELEASE_ENTITLEMENTS,
+  now = new Date(),
 }) {
   const s = signer(release, env)
   if (!existsSync(join(app, "Contents", "Info.plist")))
@@ -393,8 +548,25 @@ export function signRelease({
   if (shipped !== version)
     throw new SignError(`the app is version ${shipped}, not ${version}: not the tag's build`)
   checkUniversal(app, { env })
+  if (release) {
+    const rendered = renderEntitlements(s.team, releaseEntitlements)
+    const problems = profileProblems(profileOf(s.profile), {
+      team: s.team,
+      bundleId: plistValue(app, "CFBundleIdentifier"),
+      entitlements: rendered.entitlements,
+      now,
+    })
+    if (problems.length)
+      throw new SignError(
+        `the provisioning profile cannot sign the release — nothing was signed:\n  ${problems.join("\n  ")}`,
+      )
+    entitlements = rendered.path
+  }
   mkdirSync(out, { recursive: true })
-  if (release) run("xattr", ["-cr", app], { env })
+  if (release) {
+    run("xattr", ["-cr", app], { env })
+    copyFileSync(s.profile, join(app, PROFILE))
+  }
   const items = signApp(app, s, { env, entitlements })
   console.error(
     `sign-macos: ${items.length} signatures (${release ? "Developer ID" : "ad hoc"}), verified`,

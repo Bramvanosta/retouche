@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- A release's entitlements: scripts/sign-macos.mjs signs the app with them, $(TEAM_ID)
+	     replaced by the APPLE_TEAM_ID secret, and embeds the Developer ID provisioning profile
+	     that allows them. iCloud as in Retouche-iCloud.entitlements, on the container's
+	     production environment. -->
+	<key>com.apple.security.automation.apple-events</key>
+	<true/>
+	<key>com.apple.application-identifier</key>
+	<string>$(TEAM_ID).app.retouche.Retouche</string>
+	<key>com.apple.developer.team-identifier</key>
+	<string>$(TEAM_ID)</string>
+	<key>com.apple.developer.icloud-container-identifiers</key>
+	<array>
+		<string>iCloud.app.retouche.Retouche</string>
+	</array>
+	<key>com.apple.developer.icloud-services</key>
+	<array>
+		<string>CloudKit</string>
+	</array>
+	<key>com.apple.developer.icloud-container-environment</key>
+	<string>Production</string>
+	<key>com.apple.developer.aps-environment</key>
+	<string>production</string>
+</dict>
+</plist>

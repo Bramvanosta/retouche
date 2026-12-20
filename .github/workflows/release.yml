@@ -32,8 +32,9 @@
 # Secrets: the `release` environment's (Settings → Environments → release,
 # deployments from v* tags only; docs/releasing.md), each set optional:
 #  - APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY,
-#    APPLE_TEAM_ID, APPLE_API_KEY, APPLE_API_ISSUER, APPLE_API_KEY_P8: sign
-#    and notarize the app; without them nothing is published
+#    APPLE_TEAM_ID, APPLE_API_KEY, APPLE_API_ISSUER, APPLE_API_KEY_P8,
+#    APPLE_PROVISIONING_PROFILE: sign (with iCloud) and notarize the app;
+#    without them nothing is published
 #  - SPARKLE_PRIVATE_KEY: signs the update archive; without it the feed does not move
 #  - HOMEBREW_TAP_DEPLOY_KEY: pushes the casks to Bramvanosta/homebrew-tap
 # The release and the feed use the job's GITHUB_TOKEN, handed only to the
@@ -97,6 +98,7 @@ jobs:
           HAS_APPLE_API_KEY: ${{ secrets.APPLE_API_KEY != '' }}
           HAS_APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER != '' }}
           HAS_APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 != '' }}
+          HAS_APPLE_PROVISIONING_PROFILE: ${{ secrets.APPLE_PROVISIONING_PROFILE != '' }}
           HAS_SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY != '' }}
           HAS_HOMEBREW_TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY != '' }}
         run: node scripts/release-preflight.mjs --output "$GITHUB_OUTPUT"
@@ -226,13 +228,15 @@ jobs:
       - name: Signing material
         id: material
         # The certificate into a temporary keychain (the key non-extractable),
-        # the App Store Connect key into a file only this user reads.
+        # the App Store Connect key into a file only this user reads, and the
+        # Developer ID provisioning profile (base64) beside it.
         env:
           SIGNED: ${{ needs.release.outputs.signed }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_PROVISIONING_PROFILE: ${{ secrets.APPLE_PROVISIONING_PROFILE }}
         run: |
           set -eu
           umask 077
@@ -246,6 +250,8 @@ jobs:
           bash scripts/ci-keychain.sh import "$S" >> "$GITHUB_OUTPUT"
           printf '%s\n' "$APPLE_API_KEY_P8" > "$S/AuthKey.p8"
           echo "api_key_path=$S/AuthKey.p8" >> "$GITHUB_OUTPUT"
+          printf '%s' "$APPLE_PROVISIONING_PROFILE" | base64 -D > "$S/Retouche.provisionprofile"
+          echo "profile_path=$S/Retouche.provisionprofile" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
         with:
           name: retouche-unsigned
@@ -276,6 +282,7 @@ jobs:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           APPLE_API_KEY_PATH: ${{ steps.material.outputs.api_key_path }}
+          APPLE_PROVISIONING_PROFILE_PATH: ${{ steps.material.outputs.profile_path }}
           APPLE_KEYCHAIN: ${{ steps.material.outputs.keychain }}
         run: |
           set -eu
@@ -284,7 +291,7 @@ jobs:
           if [ "$SIGNED" = true ]; then
             node scripts/sign-macos.mjs "$@" --release
           else
-            unset APPLE_SIGNING_IDENTITY APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH APPLE_KEYCHAIN
+            unset APPLE_SIGNING_IDENTITY APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSUER APPLE_API_KEY_PATH APPLE_PROVISIONING_PROFILE_PATH APPLE_KEYCHAIN
             echo "::warning::An ad hoc build: not signed with a Developer ID, not notarized (no Apple set). The release stays a draft."
             node scripts/sign-macos.mjs "$@"
           fi

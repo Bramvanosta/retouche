@@ -24,7 +24,7 @@ export const INFO_PLIST = join(REPO, "RetoucheApp", "Retouche", "Info.plist")
 
 export const SETS = {
   apple: {
-    what: "the Developer ID signature and notarization of the app",
+    what: "the Developer ID signature (with iCloud) and notarization of the app",
     without:
       "the app is signed ad hoc and not notarized: the release stays a draft, and nothing is published",
     names: [
@@ -35,6 +35,7 @@ export const SETS = {
       "APPLE_API_KEY",
       "APPLE_API_ISSUER",
       "APPLE_API_KEY_P8",
+      "APPLE_PROVISIONING_PROFILE",
     ],
   },
   updater: {

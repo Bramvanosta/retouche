@@ -6,20 +6,34 @@
 // reached. The fakes answer as a good release would; each check is then shown
 // to bite by making one fake answer otherwise.
 import assert from "node:assert/strict"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { after, test } from "node:test"
 
 import { fakeBin } from "./fixtures/fake-tools.mjs"
 import {
+  canonical,
   dmgName,
   ENTITLEMENTS,
-  entitlementKeys,
   hdiutil,
   NESTED,
   nestedCode,
+  parsePlist,
+  PROFILE,
+  profileOf,
+  profileProblems,
+  RELEASE_ENTITLEMENTS,
   RELEASE_ENV,
+  renderEntitlements,
   signRelease,
   updateArchiveName,
 } from "./sign-macos.mjs"
@@ -64,13 +78,41 @@ function fakeApp(dir) {
   return app
 }
 
-const ENTITLED = `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>com.apple.security.automation.apple-events</key><true/></dict></plist>`
+/** A Developer ID profile as the portal makes it for the app: its property list inside a signed message. */
+const profileXml = (o = {}) => {
+  const team = o.team ?? "TEAM123"
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>ExpirationDate</key><date>${o.expires ?? "2044-12-15T09:17:33Z"}</date>
+  ${o.allDevices === false ? "" : "<key>ProvisionsAllDevices</key><true/>"}
+  <key>TeamIdentifier</key><array><string>${team}</string></array>
+  <key>Entitlements</key><dict>
+    <key>com.apple.application-identifier</key><string>${team}.${o.bundle ?? "app.retouche.Retouche"}</string>
+    <key>com.apple.developer.aps-environment</key><string>${o.aps ?? "production"}</string>
+    <key>com.apple.developer.icloud-container-environment</key><string>Production</string>
+    <key>com.apple.developer.icloud-container-identifiers</key>
+    <array>${o.noContainer ? "" : "<string>iCloud.app.retouche.Retouche</string>"}</array>
+    <key>com.apple.developer.icloud-services</key><string>*</string>
+    <key>com.apple.developer.team-identifier</key><string>${team}</string>
+    <key>keychain-access-groups</key><array><string>${team}.*</string></array>
+  </dict>
+</dict></plist>
+`
+}
+function fakeProfile(dir, o) {
+  const path = join(dir, "Retouche.provisionprofile")
+  const cms = (bytes) => Buffer.from(bytes)
+  writeFileSync(path, Buffer.concat([cms([0x30, 0x80, 0x06, 0x09]), Buffer.from(profileXml(o)), cms([0xa0, 0x82, 0x00])]))
+  return path
+}
 
 /**
  * The tools, answering as for a good release. FAKE_* in the environment make
  * one answer otherwise: FAKE_TEAM (codesign -dvv's team), FAKE_NOTARY (the
  * notarization status), FAKE_SPCTL (Gatekeeper's source), FAKE_VERIFY=fail,
- * FAKE_ENTITLEMENTS (what codesign -d --entitlements prints), FAKE_ARCHS
+ * FAKE_ENTITLEMENTS (what codesign -d --entitlements prints, otherwise the
+ * entitlements the app was signed with), FAKE_ARCHS
  * (what lipo says), FAKE_BUSY (how many hdiutil runs say "Resource busy"
  * first), FAKE_HDIUTIL_ERROR.
  */
@@ -83,7 +125,10 @@ if (argv[0] === "-dvv") {
   console.error("TeamIdentifier=" + (env.FAKE_TEAM || "TEAM123"))
   console.error("CodeDirectory v=20500 size=1 flags=0x10000(runtime) hashes=1+1")
 }
-if (argv[0] === "-d" && argv[1] === "--entitlements") process.stdout.write(env.FAKE_ENTITLEMENTS ?? ${JSON.stringify(ENTITLED)})`,
+if (argv[0] === "--force" && argv.includes("--entitlements"))
+  fs.copyFileSync(argv[argv.indexOf("--entitlements") + 1], state + "/entitlements.xml")
+if (argv[0] === "-d" && argv[1] === "--entitlements")
+  process.stdout.write(env.FAKE_ENTITLEMENTS ?? fs.readFileSync(state + "/entitlements.xml", "utf8"))`,
     xcrun: `
 if (argv[0] === "notarytool" && argv[1] === "submit") {
   console.log(JSON.stringify({ id: "sub-1", status: env.FAKE_NOTARY || "Accepted", message: "done" }))
@@ -120,6 +165,7 @@ function releaseEnv(dir, fakes, extra = {}) {
     APPLE_API_KEY: "KEYID123",
     APPLE_API_ISSUER: "issuer-uuid",
     APPLE_API_KEY_PATH: key,
+    APPLE_PROVISIONING_PROFILE_PATH: fakeProfile(dir),
     ...extra,
   }
 }
@@ -138,10 +184,17 @@ const sign = (dir, env, more = {}) =>
 const argvOf = (calls, tool, first) =>
   calls.filter((c) => c.tool === tool && (!first || c.argv[0] === first)).map((c) => c.argv)
 
-test("a release: inside-out in Sparkle's order, the Developer ID from the job's keychain, hardened runtime, timestamp, the repository's entitlements", () => {
+/** The entitlements file the app was signed with: the release's, rendered. */
+const appEntitlements = (calls, app) => {
+  const argv = argvOf(calls, "codesign", "--force").find((a) => a.at(-1) === app)
+  return argv[argv.indexOf("--entitlements") + 1]
+}
+
+test("a release: inside-out in Sparkle's order, the Developer ID from the job's keychain, hardened runtime, timestamp, the release's entitlements with the team's ID, the profile embedded", () => {
   const dir = fresh("release")
   const fakes = tools(dir)
-  const { dmg } = sign(dir, releaseEnv(dir, fakes))
+  const env = releaseEnv(dir, fakes)
+  const { dmg } = sign(dir, env)
   const app = join(dir, "Retouche.app")
   const id = "Developer ID Application: Test (TEAM123)"
   const kc = join(dir, "retouche-signing.keychain-db")
@@ -158,10 +211,17 @@ test("a release: inside-out in Sparkle's order, the Developer ID from the job's 
     [...base, x(`${SPARKLE}/Versions/B/Updater.app`)],
     [...base, x(SPARKLE)],
     [...base, "--identifier", "retouche-mcp", x("Contents/MacOS/retouche-mcp")],
-    [...base, "--entitlements", ENTITLEMENTS, app],
+    [...base, "--entitlements", appEntitlements(fakes.calls(), app), app],
     ["--force", "--sign", id, "--timestamp", "--keychain", kc, dmg],
   ])
   assert.deepEqual(argvOf(fakes.calls(), "xattr"), [["-cr", app]])
+  const signed = readFileSync(appEntitlements(fakes.calls(), app), "utf8")
+  assert.ok(!signed.includes("$("))
+  assert.equal(
+    canonical(parsePlist(signed)),
+    canonical(parsePlist(readFileSync(RELEASE_ENTITLEMENTS, "utf8").replaceAll("$(TEAM_ID)", "TEAM123"))),
+  )
+  assert.deepEqual(readFileSync(join(app, PROFILE)), readFileSync(env.APPLE_PROVISIONING_PROFILE_PATH))
 })
 
 test("a release: the app notarized as a ditto zip with the API key (no password anywhere), stapled; the update archive from the stapled app; then the DMG", () => {
@@ -251,7 +311,15 @@ test("each check bites: another team, Gatekeeper without notarization, a failed 
     [{ FAKE_NOTARY: "Invalid" }, /notarization of Retouche-notarize\.zip: Invalid/],
     [
       { FAKE_ENTITLEMENTS: "<plist><dict></dict></plist>" },
-      /entitlements are none, not com\.apple\.security\.automation\.apple-events/,
+      /entitlements are none, not com\.apple\.application-identifier, .*com\.apple\.security\.automation\.apple-events/,
+    ],
+    [
+      {
+        FAKE_ENTITLEMENTS: readFileSync(RELEASE_ENTITLEMENTS, "utf8")
+          .replaceAll("$(TEAM_ID)", "TEAM123")
+          .replace("<string>production</string>", "<string>development</string>"),
+      },
+      /entitlements are \{.*"development".*\}, not \{.*"production".*\}/,
     ],
     [{ FAKE_ARCHS: "arm64" }, /Contents\/MacOS\/Retouche is not universal: no x86_64/],
   ]
@@ -289,11 +357,40 @@ test("a release without every APPLE_* name is refused before any tool runs, nami
     assert.throws(() => sign(dir, env), new RegExp(`a release needs ${name} — nothing was signed`))
     assert.deepEqual(fakes.calls(), [])
   }
-  const dir = fresh("nokey")
+  for (const name of ["APPLE_API_KEY_PATH", "APPLE_PROVISIONING_PROFILE_PATH"]) {
+    const dir = fresh("nofile")
+    const fakes = tools(dir)
+    assert.throws(
+      () => sign(dir, releaseEnv(dir, fakes, { [name]: join(dir, "nope") })),
+      new RegExp(`${name} names no file`),
+    )
+    assert.deepEqual(fakes.calls(), [])
+  }
+})
+
+test("a profile that cannot sign the release is refused before any tool runs, saying why without a team ID", () => {
+  const cases = [
+    [{ team: "OTHER77" }, /it is another team's than APPLE_TEAM_ID/],
+    [{ allDevices: false }, /it is not a Developer ID profile/],
+    [{ expires: "2020-01-01T00:00:00Z" }, /it expired on 2020-01-01T00:00:00Z/],
+    [{ bundle: "app.other" }, /it is not app\.retouche\.Retouche's/],
+    [{ noContainer: true }, /it does not allow com\.apple\.developer\.icloud-container-identifiers/],
+    [{ aps: "development" }, /it does not allow com\.apple\.developer\.aps-environment/],
+  ]
+  for (const [profile, message] of cases) {
+    const dir = fresh("profile")
+    const fakes = tools(dir)
+    const env = releaseEnv(dir, fakes, { APPLE_PROVISIONING_PROFILE_PATH: fakeProfile(fresh("p"), profile) })
+    assert.throws(() => sign(dir, env), message, JSON.stringify(profile))
+    assert.deepEqual(argvOf(fakes.calls(), "codesign"), [], JSON.stringify(profile))
+    if (profile.team) assert.throws(() => sign(fresh("profile"), env), (e) => !e.message.includes("OTHER77"))
+  }
+  const dir = fresh("notprofile")
   const fakes = tools(dir)
+  writeFileSync(join(dir, "junk"), "not a profile")
   assert.throws(
-    () => sign(dir, releaseEnv(dir, fakes, { APPLE_API_KEY_PATH: join(dir, "nope.p8") })),
-    /names no file/,
+    () => sign(dir, releaseEnv(dir, fakes, { APPLE_PROVISIONING_PROFILE_PATH: join(dir, "junk") })),
+    /junk: not a provisioning profile/,
   )
 })
 
@@ -315,6 +412,7 @@ test("ad hoc (no Apple set): signed with `-`, no keychain, no timestamp, no nota
     app,
   ])
   assert.ok(signs.every((a) => !a.includes("--timestamp") && !a.includes("--keychain")))
+  assert.ok(!existsSync(join(app, PROFILE)))
   assert.deepEqual(argvOf(fakes.calls(), "xcrun"), [])
   assert.deepEqual(argvOf(fakes.calls(), "spctl"), [])
   assert.deepEqual(argvOf(fakes.calls(), "xattr"), [])
@@ -357,8 +455,53 @@ test("the nested code: exactly NESTED's, links skipped; an unexpected binary or 
   assert.throws(() => nestedCode(app), /missing: Contents\/MacOS\/retouche-mcp/)
 })
 
-test("the repository's entitlements: Apple events, nothing else", () => {
-  assert.deepEqual(entitlementKeys(readFileSync(ENTITLEMENTS, "utf8")), [
-    "com.apple.security.automation.apple-events",
-  ])
+test("the repository's entitlements: an ad hoc build's, Apple events only; a release's, a local iCloud build's on the production environment, with the team's identifiers", () => {
+  const read = (file) => parsePlist(readFileSync(file, "utf8"))
+  assert.deepEqual(read(ENTITLEMENTS), { "com.apple.security.automation.apple-events": true })
+  const local = read(join(dirname(ENTITLEMENTS), "Retouche-iCloud.entitlements"))
+  assert.equal(
+    canonical(read(RELEASE_ENTITLEMENTS)),
+    canonical({
+      ...local,
+      "com.apple.developer.aps-environment": "production",
+      "com.apple.developer.icloud-container-environment": "Production",
+      "com.apple.application-identifier": "$(TEAM_ID).app.retouche.Retouche",
+      "com.apple.developer.team-identifier": "$(TEAM_ID)",
+    }),
+  )
+  assert.equal(local["com.apple.developer.aps-environment"], "development")
+  assert.throws(() => renderEntitlements("TEAM 123"), /APPLE_TEAM_ID is not a team ID/)
+})
+
+test("property lists: dicts, arrays, strings with entities, booleans, integers, dates, data; a profile's, read from its signed message", () => {
+  assert.deepEqual(
+    parsePlist(`<?xml version="1.0"?><!DOCTYPE plist><plist version="1.0"><dict>
+      <!-- a comment --><key>a &amp; b</key><array><string>x&lt;y</string><string/><true/><false/></array>
+      <key>n</key><integer>42</integer><key>d</key><date>2044-12-15T09:17:33Z</date>
+      <key>bytes</key><data>
+        AAEC
+      </data><key>empty</key><dict/><key>none</key><array/><key>s</key><string></string>
+    </dict></plist>`),
+    {
+      "a & b": ["x<y", "", true, false],
+      n: 42,
+      d: "2044-12-15T09:17:33Z",
+      bytes: "AAEC",
+      empty: {},
+      none: [],
+      s: "",
+    },
+  )
+  assert.throws(() => parsePlist("<dict></dict>"), /no <plist>/)
+  assert.throws(() => parsePlist("<plist><dict><string>x</string></dict></plist>"), /a dict without <key>/)
+  const profile = profileOf(fakeProfile(fresh("read")))
+  assert.equal(profile.TeamIdentifier[0], "TEAM123")
+  assert.deepEqual(
+    profileProblems(profile, {
+      team: "TEAM123",
+      bundleId: "app.retouche.Retouche",
+      entitlements: renderEntitlements("TEAM123").entitlements,
+    }),
+    [],
+  )
 })
