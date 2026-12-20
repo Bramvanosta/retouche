@@ -9,7 +9,7 @@ With **Sync with iCloud** on (Settings → General), every Mac signed in to the 
 - **When**: a change leaves within two seconds. The other Mac hears of it through a push, and fetches it. Pushes can get lost, and a resumed engine fetches only after one, so the app also fetches the zone's changes itself: at launch, every minute, and when its menu opens.
 - **The MCP server and the CLI do not change.** They write to the database of their Mac, as before. Every write, whichever process makes it, records the shared records it changed in the `sync_outbox` table, in the same transaction; the app hands them to the engine every two seconds.
 - **What travels**: projects (key, name, detection rules), captures (with the original image as an asset), remarks and their history. Each Mac keeps its own repository folders, and draws the focus and close-up images of a capture it received.
-- **Nothing is deleted**, so only additions and changes travel.
+- **Deleting a project** (Settings → Projects) deletes it on every Mac. Its captures, remarks and history leave iCloud; its own record stays there, carrying only the date of the deletion, so a Mac that was offline deletes it too when it comes back. Nothing else is ever deleted.
 
 The merging is in `RetoucheCore` (`Sync/RetoucheStore+Sync.swift`), tested by `swift test` without iCloud:
 
@@ -17,6 +17,7 @@ The merging is in `RetoucheCore` (`Sync/RetoucheStore+Sync.swift`), tested by `s
 - **Status**: worked out from the whole history (`RemarkReplay`), in date order: a status change applies when the transition rules allow it from the status reached so far. One that no longer does (Claude hands over a remark you discarded meanwhile on the other Mac) stays in the history, marked *not applied*. The same history gives the same status on every Mac.
 - **Numbers**: two remarks created offline on two Macs may get the same number. The one created first keeps it; the other takes the next free number, and its history keeps its former ID.
 - **Projects**: the same key is the same project. Name and rules follow the latest change.
+- **Deletions**: a record of a deleted project made before the deletion (a remark captured offline on the other Mac) is left aside wherever it arrives, and removed from iCloud. A project made again with the same key after the deletion is a new one, and syncs as usual.
 
 ## Setup, on the Apple Developer portal
 

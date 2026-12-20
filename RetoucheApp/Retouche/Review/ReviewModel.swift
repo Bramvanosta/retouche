@@ -134,6 +134,10 @@ final class ReviewModel {
             guard force || latest != lastEventID || projects != self.projects else { return }
             lastEventID = latest
             self.projects = projects
+            if case let .project(key) = source, !projects.contains(where: { $0.key == key }) {
+                // Deleted, here or on another Mac.
+                source = .waiting
+            }
             var counts: [String: Int] = [:]
             for project in projects {
                 counts[project.key] = try store.statusCounts(projectKey: project.key)

@@ -149,6 +149,7 @@ actor SyncController: CKSyncEngineDelegate {
                 if !records.isEmpty {
                     await receive(records)
                 }
+                try? store.forgetSyncRecords(changes.deletions.map(\.recordID.recordName))
                 token = changes.changeToken
                 moreComing = changes.moreComing
                 let data = try NSKeyedArchiver.archivedData(withRootObject: changes.changeToken, requiringSecureCoding: true)
@@ -185,7 +186,9 @@ actor SyncController: CKSyncEngineDelegate {
     private func drain() {
         guard let engine, let store else { return }
         guard let pending = try? store.pendingSyncChanges(), !pending.isEmpty else { return }
-        engine.state.add(pendingRecordZoneChanges: pending.map { .saveRecord(recordID($0.id)) })
+        engine.state.add(pendingRecordZoneChanges: pending.map {
+            $0.isDeletion ? .deleteRecord(recordID($0.id)) : .saveRecord(recordID($0.id))
+        })
         try? store.removePendingSyncChanges(pending)
         Self.log.info("\(pending.count) changes to send")
     }
@@ -218,6 +221,8 @@ actor SyncController: CKSyncEngineDelegate {
 
         case let .fetchedRecordZoneChanges(changes):
             await receive(changes.modifications.map(\.record))
+            // Records of a deleted project: one still waiting for another here is forgotten.
+            try? store?.forgetSyncRecords(changes.deletions.map(\.recordID.recordName))
 
         case let .sentRecordZoneChanges(sent):
             await sentChanges(sent, engine: syncEngine)
@@ -317,15 +322,35 @@ actor SyncController: CKSyncEngineDelegate {
             let all = Set(refusedRecords(in: store)).union(refused).sorted()
             try? store.setSyncSetting(Self.refusedKey, try? JSONEncoder().encode(all))
         }
-        Self.log.info("Saved \(sent.savedRecords.count) records, \(sent.failedRecordSaves.count) failed")
+        // The records of a deleted project.
+        for recordID in sent.deletedRecordIDs {
+            serverRecords[recordID.recordName] = nil
+        }
+        var retryDeletes: [CKRecord.ID] = []
+        for (recordID, error) in sent.failedRecordDeletes {
+            switch error.code {
+            case .unknownItem:
+                // Already gone.
+                serverRecords[recordID.recordName] = nil
+            case .batchRequestFailed, .zoneNotFound:
+                retryDeletes.append(recordID)
+            default:
+                Self.log.error("\(recordID.recordName, privacy: .public) not deleted: \(error, privacy: .public)")
+            }
+        }
+        Self.log.info(
+            "Saved \(sent.savedRecords.count) records, \(sent.failedRecordSaves.count) failed; deleted \(sent.deletedRecordIDs.count), \(sent.failedRecordDeletes.count) failed"
+        )
         if !serverCopies.isEmpty {
             await receive(serverCopies)
         }
         if zoneMissing {
             engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: Self.zoneID))])
         }
-        if !retry.isEmpty {
-            engine.state.add(pendingRecordZoneChanges: retry.map { .saveRecord($0) })
+        if !retry.isEmpty || !retryDeletes.isEmpty {
+            engine.state.add(
+                pendingRecordZoneChanges: retry.map { .saveRecord($0) } + retryDeletes.map { .deleteRecord($0) }
+            )
         }
     }
 
@@ -356,6 +381,7 @@ actor SyncController: CKSyncEngineDelegate {
         guard !received.isEmpty else { return }
         do {
             let result = try store.applySyncRecords(received)
+            RetoucheStore.removeCaptureFolders(result.deletedCaptures, dataDirectory: dataDirectory)
             Self.log.info(
                 "Received \(received.count) records: \(result.renumbered.count) renumbered, \(result.waiting) waiting"
             )

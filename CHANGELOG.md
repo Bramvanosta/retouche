@@ -14,4 +14,5 @@ What changed in each release of Retouche. The release workflow reads it (docs/re
 - **An MCP server and a Claude Code plugin.** `/retouche` works through the open remarks of a repository and hands each fix back for review.
 - **A Mac app by the book.** An icon for macOS 26 (a captured window, its red frame and numbered badge, on blue) and a menu bar glyph; window toolbars, an inspector and grouped forms; settings in toolbar tabs; the remarks that wait for you at the top of the menu.
 - **iCloud sync.** Every Mac of your iCloud account has the same remarks: capture on the Mac you test on, and Claude finds them on the Mac it works on, then hands its fixes back within seconds. Turn it on in Settings → General.
+- **Deleting a project.** Settings → Projects deletes a project with its captures, remarks and history, on every Mac it syncs with; its key can serve again.
 - **Releases and updates.** The app ships as a signed and notarized DMG from GitHub releases, and updates itself with Sparkle.

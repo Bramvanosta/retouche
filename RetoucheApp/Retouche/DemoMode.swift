@@ -24,13 +24,19 @@ enum DemoMode {
         print("Demo window \(window.windowNumber)")
     }
 
-    /// `RETOUCHE_DEMO_SETTINGS=1` opens the settings, off the screens, in the background.
+    /// `RETOUCHE_DEMO_SETTINGS=1` opens the settings, off the screens, in the background;
+    /// `RETOUCHE_DEMO_SETTINGS_TAB=1` on the Projects pane.
     static func showSettingsIfRequested() {
-        guard ProcessInfo.processInfo.environment["RETOUCHE_DEMO_SETTINGS"] == "1" else { return }
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["RETOUCHE_DEMO_SETTINGS"] == "1" else { return }
         let window = SettingsWindow.make()
+        if let tab = environment["RETOUCHE_DEMO_SETTINGS_TAB"].flatMap(Int.init) {
+            (window.contentViewController as? NSTabViewController)?.selectedTabViewItemIndex = tab
+        }
         window.setFrameOrigin(NSPoint(x: -20000, y: 0))
         window.orderFrontRegardless()
         demoWindow = window
+        print("Demo window \(window.windowNumber)")
     }
 
     private static var demoWindow: NSWindow?

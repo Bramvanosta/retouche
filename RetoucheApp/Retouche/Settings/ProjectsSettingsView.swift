@@ -2,11 +2,12 @@ import AppKit
 import RetoucheCore
 import SwiftUI
 
-/// The projects: add one, change its name, its repository and its detection rules.
+/// The projects: add one, change its name, its repository and its detection rules, delete one.
 struct ProjectsSettingsView: View {
     @State private var projects: [Project] = []
     @State private var selection: Int64?
     @State private var isAdding = false
+    @State private var deleting: Project?
     @State private var errorMessage: String?
 
     var body: some View {
@@ -18,6 +19,9 @@ struct ProjectsSettingsView: View {
                         Text(project.key).font(.caption).foregroundStyle(.secondary)
                     }
                     .tag(project.id)
+                    .contextMenu {
+                        Button("Delete…", role: .destructive) { deleting = project }
+                    }
                 }
                 .listStyle(.sidebar)
                 Divider()
@@ -29,6 +33,14 @@ struct ProjectsSettingsView: View {
                     }
                     .buttonStyle(.borderless)
                     .help("New Project")
+                    Button {
+                        deleting = projects.first { $0.id == selection }
+                    } label: {
+                        Image(systemName: "minus")
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(selection == nil)
+                    .help("Delete the Project")
                     Spacer()
                 }
                 .padding(8)
@@ -61,6 +73,34 @@ struct ProjectsSettingsView: View {
                 reload()
                 selection = project.id
             }
+        }
+        .alert(
+            "Delete “\(deleting?.name ?? "")”?",
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            presenting: deleting
+        ) { project in
+            Button("Delete", role: .destructive) { delete(project) }
+            Button("Cancel", role: .cancel) {}
+        } message: { project in
+            Text(deletionMessage(project))
+        }
+    }
+
+    private func deletionMessage(_ project: Project) -> String {
+        let count = (try? SharedStore.open().statusCounts(projectKey: project.key).values.reduce(0, +)) ?? 0
+        let remarks = count == 1 ? "Its remark" : "Its \(count) remarks"
+        let where_ = SyncStatus.shared.isEnabled ? "from this Mac and from your other Macs" : "from this Mac"
+        return "\(remarks), with their captures and history, will be deleted \(where_). "
+            + "You can’t undo this. Its key, \(project.key), can serve again for a new project."
+    }
+
+    private func delete(_ project: Project) {
+        do {
+            try SharedStore.open().deleteProject(key: project.key)
+            selection = nil
+            reload()
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 
