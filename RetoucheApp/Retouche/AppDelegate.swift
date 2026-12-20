@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var waitingTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApplication.shared.mainMenu = MainMenu.make(settings: (self, #selector(openSettings)))
         let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         // A template image: macOS draws it in the menu bar's color, light or dark.
         let image = NSImage(named: "MenuBarIcon")
