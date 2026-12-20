@@ -2,6 +2,7 @@ import AppKit
 import CloudKit
 import Foundation
 import Observation
+import os
 import RetoucheCore
 import Security
 
@@ -31,7 +32,10 @@ actor SyncController: CKSyncEngineDelegate {
     /// `iCloud.<bundle ID>`, as registered on the Apple Developer portal.
     static let containerIdentifier = "iCloud.\(Bundle.main.bundleIdentifier ?? "app.retouche.Retouche")"
     private static let stateKey = "engineState"
+    private static let zoneTokenKey = "zoneChangeToken"
     private static let zoneID = CKRecordZone.ID(zoneName: "Retouche", ownerName: CKCurrentUserDefaultName)
+    /// What sync does, for Console or `log stream --predicate 'subsystem == "app.retouche.Retouche"'`.
+    private static let log = Logger(subsystem: "app.retouche.Retouche", category: "sync")
 
     /// Whether this build is signed with iCloud: without it, CloudKit stops the app.
     nonisolated static let isEntitled: Bool = {
@@ -64,16 +68,26 @@ actor SyncController: CKSyncEngineDelegate {
             database: container.privateCloudDatabase, stateSerialization: saved, delegate: self
         ))
         self.engine = engine
+        Self.log.info("Started, \(saved == nil ? "first sync" : "resuming", privacy: .public)")
         if saved == nil {
             engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: Self.zoneID))])
         }
         drain()
+        // A resumed engine fetches only when a push says the database changed: what changed
+        // while the app was closed is fetched now.
+        Task { await self.fetch() }
         // The MCP server and the CLI write from their own processes: their changes are
-        // picked up here, as the review window picks them up.
+        // picked up here, as the review window picks them up. A push can get lost: a fetch
+        // every minute catches up, at the cost of one small request when nothing changed.
         drainTask = Task { [weak self] in
+            var ticks = 0
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(2))
                 await self?.drain()
+                ticks += 1
+                if ticks.isMultiple(of: 30) {
+                    await self?.fetch()
+                }
             }
         }
     }
@@ -104,8 +118,39 @@ actor SyncController: CKSyncEngineDelegate {
     func syncNow() async {
         guard let engine else { return }
         drain()
-        try? await engine.fetchChanges()
+        await fetch()
         try? await engine.sendChanges()
+    }
+
+    /// Fetches the zone's changes since the last fetch, apart from the engine, which asks the
+    /// server only after a push. Records the engine fetches too are applied twice, which
+    /// changes nothing.
+    private func fetch() async {
+        guard engine != nil, let store else { return }
+        let database = CKContainer(identifier: Self.containerIdentifier).privateCloudDatabase
+        var token = (try? store.syncSetting(Self.zoneTokenKey)).flatMap {
+            try? NSKeyedUnarchiver.unarchivedObject(ofClass: CKServerChangeToken.self, from: $0)
+        }
+        do {
+            var moreComing = true
+            while moreComing {
+                let changes = try await database.recordZoneChanges(inZoneWith: Self.zoneID, since: token)
+                let records = changes.modificationResultsByID.values.compactMap { try? $0.get().record }
+                if !records.isEmpty {
+                    await receive(records)
+                }
+                token = changes.changeToken
+                moreComing = changes.moreComing
+                let data = try NSKeyedArchiver.archivedData(withRootObject: changes.changeToken, requiringSecureCoding: true)
+                try store.setSyncSetting(Self.zoneTokenKey, data)
+            }
+        } catch let error as CKError where error.code == .changeTokenExpired {
+            try? store.setSyncSetting(Self.zoneTokenKey, nil)
+        } catch let error as CKError where error.code == .zoneNotFound {
+            // Not made yet: the engine saves it with the first records.
+        } catch {
+            Self.log.error("Fetching failed: \(error, privacy: .public)")
+        }
     }
 
     private func stop() {
@@ -132,6 +177,7 @@ actor SyncController: CKSyncEngineDelegate {
         guard let pending = try? store.pendingSyncChanges(), !pending.isEmpty else { return }
         engine.state.add(pendingRecordZoneChanges: pending.map { .saveRecord(recordID($0.id)) })
         try? store.removePendingSyncChanges(pending)
+        Self.log.info("\(pending.count) changes to send")
     }
 
     private func recordID(_ id: SyncRecordID) -> CKRecord.ID {
@@ -154,6 +200,7 @@ actor SyncController: CKSyncEngineDelegate {
             // The zone deleted: the user removed Retouche's data from iCloud. This Mac sends it all again.
             if changes.deletions.contains(where: { $0.zoneID == Self.zoneID }) {
                 serverRecords = [:]
+                try? store?.setSyncSetting(Self.zoneTokenKey, nil)
                 syncEngine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: Self.zoneID))])
                 try? store?.enqueueAllForSync()
                 drain()
@@ -173,6 +220,7 @@ actor SyncController: CKSyncEngineDelegate {
 
         case let .didFetchRecordZoneChanges(fetched):
             if let error = fetched.error {
+                Self.log.error("Fetching failed: \(error, privacy: .public)")
                 await report { $0.problem = error.localizedDescription }
             }
 
@@ -245,9 +293,11 @@ actor SyncController: CKSyncEngineDelegate {
                 retry.append(recordID)
             default:
                 // The engine retries network and account errors by itself.
+                Self.log.error("\(recordID.recordName, privacy: .public) not saved: \(failure.error, privacy: .public)")
                 await report { $0.problem = failure.error.localizedDescription }
             }
         }
+        Self.log.info("Saved \(sent.savedRecords.count) records, \(sent.failedRecordSaves.count) failed")
         if !serverCopies.isEmpty {
             await receive(serverCopies)
         }
@@ -282,10 +332,14 @@ actor SyncController: CKSyncEngineDelegate {
         guard !received.isEmpty else { return }
         do {
             let result = try store.applySyncRecords(received)
+            Self.log.info(
+                "Received \(received.count) records: \(result.renumbered.count) renumbered, \(result.waiting) waiting"
+            )
             for captureId in result.capturesToRender {
                 try? store.renderRemarkImages(captureId: captureId, dataDirectory: dataDirectory)
             }
         } catch {
+            Self.log.error("Applying received records failed: \(error, privacy: .public)")
             await report { $0.problem = error.localizedDescription }
         }
         // Merging may renumber a remark, whose new number goes back to iCloud.
@@ -308,13 +362,17 @@ actor SyncController: CKSyncEngineDelegate {
     private func accountChanged(_ change: CKSyncEngine.Event.AccountChange.ChangeType) async {
         switch change {
         case .signIn:
+            Self.log.info("Signed in to iCloud")
             try? store?.enqueueAllForSync()
             drain()
         case .signOut:
+            Self.log.info("Signed out of iCloud")
             await report { $0.problem = "Sign in to iCloud in System Settings to sync." }
         case .switchAccounts:
+            Self.log.info("Another iCloud account")
             // Another account: its iCloud gets this Mac's remarks from a fresh start.
             try? store?.setSyncSetting(Self.stateKey, nil)
+            try? store?.setSyncSetting(Self.zoneTokenKey, nil)
             try? store?.enqueueAllForSync()
             stop()
             await start()
