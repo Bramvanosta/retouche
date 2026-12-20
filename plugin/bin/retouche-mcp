@@ -1,0 +1,9 @@
+#!/bin/sh
+# Starts the Retouche MCP server: the one RETOUCHE_MCP names, else the one inside the app.
+# A script, so .mcp.json needs no shell default: the Claude desktop app does not expand one.
+server="${RETOUCHE_MCP:-/Applications/Retouche.app/Contents/MacOS/retouche-mcp}"
+if [ ! -x "$server" ]; then
+  echo "retouche-mcp: no server at $server. Install Retouche in /Applications, or set RETOUCHE_MCP to the path of retouche-mcp." >&2
+  exit 1
+fi
+exec "$server" "$@"

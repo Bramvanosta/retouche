@@ -1,6 +1,6 @@
 {
   "name": "retouche",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The Retouche MCP server and the /retouche command: Claude works through your review remarks and hands each one back for you to check.",
   "author": {
     "name": "Retouche contributors"

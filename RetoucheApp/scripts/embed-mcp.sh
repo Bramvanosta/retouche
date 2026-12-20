@@ -1,6 +1,6 @@
 #!/bin/sh
 # Xcode build phase: builds retouche-mcp in release and puts it in Retouche.app/Contents/MacOS,
-# where the Claude Code plugin looks for it when RETOUCHE_MCP is not set.
+# where the Claude Code plugin (plugin/bin/retouche-mcp) looks for it when RETOUCHE_MCP is not set.
 set -eu
 
 PACKAGE="$SRCROOT/../retouche-mcp"
