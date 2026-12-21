@@ -2,10 +2,14 @@ import Foundation
 
 /// The kinds of records two Macs share through iCloud. The raw values name the CloudKit record types.
 public enum SyncRecordType: String, CaseIterable, Codable, Hashable, Sendable {
+    /// Whether a record of this type can change once made, on any Mac: its copies are then merged.
+    public var isMutable: Bool { self == .project || self == .remark || self == .checklist }
+
     case project = "Project"
     case capture = "Capture"
     case remark = "Remark"
     case event = "RemarkEvent"
+    case checklist = "Checklist"
 }
 
 /// A shared record's identity: its type and the ID it has on every Mac.
@@ -25,6 +29,7 @@ public struct SyncRecordID: Hashable, Sendable, Codable, CustomStringConvertible
     public static func capture(_ id: String) -> Self { Self(type: .capture, id: id) }
     public static func remark(_ uuid: String) -> Self { Self(type: .remark, id: uuid) }
     public static func event(_ uuid: String) -> Self { Self(type: .event, id: uuid) }
+    public static func checklist(_ id: String) -> Self { Self(type: .checklist, id: id) }
 
     /// `Remark-<uuid>`: unique in the zone across all types, as CloudKit requires.
     public var recordName: String { "\(type.rawValue)-\(id)" }

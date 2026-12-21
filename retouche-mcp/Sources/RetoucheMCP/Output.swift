@@ -132,6 +132,27 @@ struct RemarkOutput: Encodable {
     var images: [Image]
 }
 
+struct ChecklistsOutput: Encodable {
+    struct Entry: Encodable {
+        var title: String
+        var source: String?
+        var createdAt: String
+        var remaining: Int
+        var items: [Item]
+    }
+
+    struct Item: Encodable {
+        var text: String
+        /// `passed`, `failed` or `skipped`; missing while the user has not checked it.
+        var result: String?
+        /// The remark that says what failed.
+        var remark: String?
+    }
+
+    var project: String
+    var checklists: [Entry]
+}
+
 enum JSONOutput {
     static func encode(_ value: some Encodable) -> String {
         let encoder = JSONEncoder()

@@ -2,7 +2,7 @@ import Foundation
 import MCP
 import RetoucheCore
 
-/// The `retouche-mcp` server: the five tools, over stdio.
+/// The `retouche-mcp` server: its tools, over stdio.
 public enum RetoucheServer {
     public static let name = "retouche"
     public static let version = "0.1.0"
@@ -135,9 +135,65 @@ public enum RetoucheServer {
             title: "Comment on a remark",
             annotations: [.nonDestructive]
         ),
+        Tool(
+            name: "create_checklist",
+            description: """
+                Give the user a list of things to check by hand in the app after a change, written from \
+                its diff. They go through it in Retouche: each item passes, fails or is skipped, and a \
+                failure becomes a remark. Write 3 to 12 items, the riskiest first, each one thing to look \
+                at that a person can see on screen: what changed, what could have broken near it, empty \
+                and error states, narrow windows, long texts. Leave out what tests already prove.
+                """,
+            inputSchema: [
+                "type": "object",
+                "properties": [
+                    "project": [
+                        "type": "string",
+                        "description": "Project key, such as MA. Leave it out to use the working directory's project.",
+                    ],
+                    "title": ["type": "string", "description": "What changed, in a few words."],
+                    "summary": ["type": "string", "description": "One or two sentences on the change, for someone about to check it."],
+                    "source": ["type": "string", "description": "The diff it comes from: a commit, a branch, a range such as main..HEAD."],
+                    "items": [
+                        "type": "array",
+                        "items": [
+                            "type": "object",
+                            "properties": [
+                                "text": ["type": "string", "description": "What should be true, in one sentence."],
+                                "how": ["type": "string", "description": "How to check it: where to go, what to do, what to expect."],
+                                "url": ["type": "string", "description": "The page to open, when there is one."],
+                            ],
+                            "required": ["text"],
+                        ],
+                    ],
+                ],
+                "required": ["title", "items"],
+            ],
+            title: "Create a checklist",
+            annotations: [.nonDestructive]
+        ),
+        Tool(
+            name: "list_checklists",
+            description: """
+                List the project's checklists, the latest first, with what the user found for each item: \
+                passed, failed or skipped, and the remark that says what failed. An item without a result \
+                has not been checked yet.
+                """,
+            inputSchema: [
+                "type": "object",
+                "properties": [
+                    "project": [
+                        "type": "string",
+                        "description": "Project key, such as MA. Leave it out to use the working directory's project.",
+                    ],
+                ],
+            ],
+            title: "List checklists",
+            annotations: [.readOnly]
+        ),
     ]
 
-    /// A server with the five tools, not started yet.
+    /// A server with the tools, not started yet.
     public static func make(tools: RetoucheTools) async -> Server {
         let server = Server(
             info: Implementation(name: name, version: version, title: "Retouche"),

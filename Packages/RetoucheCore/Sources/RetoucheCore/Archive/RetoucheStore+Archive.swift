@@ -46,7 +46,8 @@ public struct RetoucheArchive: Sendable {
 
 /// What an archive says about itself.
 public struct ArchiveManifest: Codable, Hashable, Sendable {
-    public static let currentFormat = 1
+    /// 2 holds checklists, which the versions that read 1 only cannot decode.
+    public static let currentFormat = 2
 
     public struct Project: Codable, Hashable, Sendable {
         public var key: String
@@ -151,6 +152,9 @@ extension RetoucheStore {
                     """,
                     arguments: [projectId]
                 ).map(SyncRecordID.event)
+                ids += try String.fetchAll(
+                    db, sql: "SELECT id FROM checklist WHERE project_id = ? ORDER BY created_at", arguments: [projectId]
+                ).map(SyncRecordID.checklist)
                 for id in ids {
                     guard var record = try Self.syncRecord(db, id) else { continue }
                     // An archive carries no deletion: importing it never deletes anything.
@@ -159,7 +163,7 @@ extension RetoucheStore {
                 }
                 summary.append(.init(key: project.key, name: project.name, remarks: remarks.count))
             }
-            return (records, ArchiveManifest(format: ArchiveManifest.currentFormat, exportedAt: date, projects: summary))
+            return (records, ArchiveManifest(format: records.contains { $0.id.type == .checklist } ? 2 : 1, exportedAt: date, projects: summary))
         }
 
         // Written next to its place, then moved there: no half-written archive under its name.
@@ -239,7 +243,7 @@ extension RetoucheStore {
                 record.id = .project(key)
                 record.fields["key"] = .string(key)
                 record.fields["deletedAt"] = nil
-            case .capture, .remark:
+            case .capture, .remark, .checklist:
                 guard let key = record.string("projectKey").flatMap({ target[$0.uppercased()] }) else { continue }
                 record.fields["projectKey"] = .string(key)
                 if record.id.type == .remark { remarkUUIDs.insert(record.id.id) }

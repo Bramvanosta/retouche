@@ -158,6 +158,24 @@ enum Schema {
             }
         }
 
+        // Checklists, written by Claude from a diff.
+        migrator.registerMigration("v8-checklists") { db in
+            try db.create(table: "checklist") { t in
+                t.primaryKey("id", .text)
+                t.column("project_id", .integer).notNull().indexed()
+                    .references("project", onDelete: .cascade)
+                t.column("title", .text).notNull()
+                t.column("summary", .text)
+                t.column("source", .text)
+                t.column("items", .text).notNull()
+                t.column("created_at", .datetime).notNull()
+                t.column("archived_at", .datetime)
+            }
+            // The versions before this one left aside what they did not know: read everything
+            // in iCloud once more. What this Mac has already does not change.
+            try db.execute(sql: "DELETE FROM sync_setting WHERE key = 'zoneChangeToken'")
+        }
+
         return migrator
     }
 }

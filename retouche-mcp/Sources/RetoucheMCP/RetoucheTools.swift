@@ -2,7 +2,7 @@ import Foundation
 import MCP
 import RetoucheCore
 
-/// The five tools Claude uses to read the remarks and move them forward.
+/// The tools Claude uses to read the remarks, move them forward, and tell the user what to check.
 ///
 /// Every tool acts as Claude: the transition rules let it start, hand back, ask or
 /// hand over a remark, never close one.
@@ -44,6 +44,8 @@ public struct RetoucheTools: Sendable {
             case "get_remark": return try getRemark(Arguments(arguments))
             case "set_status": return try setStatus(Arguments(arguments))
             case "add_comment": return try addComment(Arguments(arguments))
+            case "create_checklist": return try createChecklist(Arguments(arguments))
+            case "list_checklists": return try listChecklists(Arguments(arguments))
             default: return .error("Unknown tool: \(name).")
             }
         } catch {
@@ -194,6 +196,45 @@ public struct RetoucheTools: Sendable {
         let id = try arguments.required("id")
         try store.addComment(to: id, by: .claude, message: try arguments.required("message"))
         return .text("Comment added to \(RemarkID(id)?.description ?? id).")
+    }
+
+    func createChecklist(_ arguments: Arguments) throws -> CallTool.Result {
+        let resolved = try store.resolveProject(explicit: arguments.string("project"), directory: workingDirectory)
+        guard let values = arguments.values["items"]?.arrayValue, !values.isEmpty else { throw ArgumentError.missing("items") }
+        let items = try values.map { value -> ChecklistItem in
+            if let text = value.stringValue { return ChecklistItem(text: text) }
+            guard let object = value.objectValue else { throw ArgumentError.missing("items[].text") }
+            let item = Arguments(object)
+            return ChecklistItem(text: try item.required("text"), how: item.string("how"), url: item.string("url"))
+        }
+        let checklist = try store.createChecklist(
+            projectKey: resolved.project.key, title: try arguments.required("title"),
+            summary: arguments.string("summary"), source: arguments.string("source"), items: items
+        )
+        return .text("""
+            Checklist "\(checklist.title)" added to \(resolved.project.key), with \(checklist.items.count) items. \
+            The user goes through it in the review window of Retouche; what fails becomes a remark.
+            """)
+    }
+
+    func listChecklists(_ arguments: Arguments) throws -> CallTool.Result {
+        let resolved = try store.resolveProject(explicit: arguments.string("project"), directory: workingDirectory)
+        let checklists = try store.checklists(projectKey: resolved.project.key)
+        return .text(JSONOutput.encode(ChecklistsOutput(
+            project: resolved.project.key,
+            checklists: try checklists.map { checklist in
+                ChecklistsOutput.Entry(
+                    title: checklist.title, source: checklist.source, createdAt: format(checklist.createdAt),
+                    remaining: checklist.remaining,
+                    items: try checklist.items.map { item in
+                        .init(
+                            text: item.text, result: item.result?.rawValue,
+                            remark: try item.remark.flatMap { try store.remark(uuid: $0)?.id }
+                        )
+                    }
+                )
+            }
+        )))
     }
 
     // MARK: - Images

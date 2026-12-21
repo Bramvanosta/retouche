@@ -111,6 +111,8 @@ public enum StoreError: Error, Hashable, Sendable, CustomStringConvertible, Loca
     case invalidShape(number: Int)
     case invalidWindowSize
     case emptyMessage
+    case emptyChecklist
+    case checklistNotFound
 
     public var description: String {
         switch self {
@@ -132,6 +134,10 @@ public enum StoreError: Error, Hashable, Sendable, CustomStringConvertible, Loca
             "The window size and the scale must be positive."
         case .emptyMessage:
             "The message is empty."
+        case .emptyChecklist:
+            "A checklist needs a title and at least one item."
+        case .checklistNotFound:
+            "Checklist not found."
         }
     }
 

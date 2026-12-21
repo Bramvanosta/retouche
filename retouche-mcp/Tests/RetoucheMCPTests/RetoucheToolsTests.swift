@@ -64,9 +64,11 @@ struct RetoucheToolsTests {
         result.isError == true ? result.content.first?.textValue : nil
     }
 
-    @Test("Five tools, in a fixed order")
+    @Test("The tools, in a fixed order")
     func definitions() {
-        #expect(RetoucheServer.tools.map(\.name) == ["list_projects", "list_remarks", "get_remark", "set_status", "add_comment"])
+        #expect(RetoucheServer.tools.map(\.name) == [
+            "list_projects", "list_remarks", "get_remark", "set_status", "add_comment", "create_checklist", "list_checklists",
+        ])
         #expect(RetoucheServer.tools.allSatisfy { ($0.description ?? "").count > 80 })
     }
 
@@ -106,6 +108,27 @@ struct RetoucheToolsTests {
         #expect(remarks[0]["comments"] as? Int == 1)
         #expect((remarks[1]["note"] as? String)?.count == 100)
         #expect(output["more"] == nil)
+    }
+
+    @Test("A checklist goes to the working directory's project, and its results come back")
+    func checklists() throws {
+        let made = tools.call("create_checklist", [
+            "title": "Invoices", "source": "main..HEAD",
+            "items": [["text": "The total stays visible", "how": "Narrow the window"], "Export works"],
+        ])
+        #expect(made.isError != true)
+        let checklist = try #require(try store.checklists(projectKey: "MA").first)
+        #expect(checklist.items.map(\.how) == ["Narrow the window", nil])
+        try capture([], generalNote: "Total hidden")
+        try store.setResult(.failed, item: checklist.items[0].id, in: checklist.id, remark: "MA-1")
+
+        let output = try json(tools.call("list_checklists", [:]))
+        let entry = try #require((output["checklists"] as? [[String: Any]])?.first)
+        #expect(entry["remaining"] as? Int == 1)
+        let items = try #require(entry["items"] as? [[String: Any]])
+        #expect(items[0]["result"] as? String == "failed" && items[0]["remark"] as? String == "MA-1")
+        #expect(items[1]["result"] == nil)
+        #expect(errorText(tools.call("create_checklist", ["title": "X"])) == "Missing argument: items.")
     }
 
     @Test("Nature, category and priority reach Claude, and high priorities come first")

@@ -200,6 +200,7 @@ extension RetoucheStore {
         ids += try String.fetchAll(db, sql: "SELECT id FROM capture ORDER BY created_at").map { .capture($0) }
         ids += try String.fetchAll(db, sql: "SELECT uuid FROM remark ORDER BY id").map { .remark($0) }
         ids += try String.fetchAll(db, sql: "SELECT uuid FROM remark_event ORDER BY id").map { .event($0) }
+        ids += try String.fetchAll(db, sql: "SELECT id FROM checklist ORDER BY created_at").map { .checklist($0) }
         try enqueue(db, ids)
         let deleted = try String.fetchAll(db, sql: "SELECT record_name FROM sync_tombstone ORDER BY record_name")
         try enqueue(db, deleted.compactMap(SyncRecordID.init(recordName:)), deletion: true)
@@ -238,6 +239,8 @@ extension RetoucheStore {
             sql: "SELECT uuid FROM remark_event WHERE remark_id IN (SELECT id FROM remark WHERE project_id = ?)",
             arguments: [projectId]
         )
+        let checklists = try String.fetchAll(db, sql: "SELECT id FROM checklist WHERE project_id = ?", arguments: [projectId])
+        try tombstone(db, checklists.map(SyncRecordID.checklist))
         try tombstone(db, captures.map(SyncRecordID.capture) + remarks.map(SyncRecordID.remark) + events.map(SyncRecordID.event))
         try db.execute(
             sql: """
@@ -339,6 +342,17 @@ extension RetoucheStore {
             if let shapes = event.shapes { fields["shapes"] = .string(try json(shapes)) }
             if let triage = event.triage { fields["triage"] = .string(try json(triage)) }
             fields["createdAt"] = .date(event.createdAt)
+
+        case .checklist:
+            guard let checklist = try Checklist.fetchOne(db, key: id.id),
+                  let project = try Project.fetchOne(db, id: checklist.projectId) else { return nil }
+            fields["projectKey"] = .string(project.key)
+            fields["title"] = .string(checklist.title)
+            set("summary", checklist.summary)
+            set("source", checklist.source)
+            fields["items"] = .string(try json(checklist.items))
+            fields["createdAt"] = .date(checklist.createdAt)
+            if let archivedAt = checklist.archivedAt { fields["archivedAt"] = .date(archivedAt) }
         }
         return SyncRecord(id: id, fields: fields)
     }
@@ -356,7 +370,41 @@ extension RetoucheStore {
         case .capture: return try applyCapture(db, record, result: &result)
         case .remark: return try applyRemark(db, record, keepingLocal: keepingLocal, result: &result, touched: &touched)
         case .event: return try applyEvent(db, record, result: &result, touched: &touched)
+        case .checklist: return try applyChecklist(db, record, result: &result)
         }
+    }
+
+    /// Results are merged item by item: two Macs can go through the same checklist.
+    private static func applyChecklist(_ db: Database, _ record: SyncRecord, result: inout SyncApplyResult) throws -> Bool {
+        guard let key = record.string("projectKey"), let title = record.string("title"),
+              let items = decodeJSON([ChecklistItem].self, record.string("items")),
+              let createdAt = record.date("createdAt") else {
+            return discard(&result)
+        }
+        if try isTombstoned(db, record.id) { return discard(&result) }
+        if try isFromDeletedProject(db, record, key: key, createdAt: createdAt, result: &result) { return true }
+        guard let projectId = try Project.filter(Column("key") == key.uppercased()).fetchOne(db)?.id else { return false }
+        let archivedAt = record.date("archivedAt")
+        guard var checklist = try Checklist.fetchOne(db, key: record.id.id) else {
+            try Checklist(
+                id: record.id.id, projectId: projectId, title: title, summary: record.string("summary"),
+                source: record.string("source"), items: items, createdAt: createdAt, archivedAt: archivedAt
+            ).insert(db)
+            result.changed = true
+            return true
+        }
+        let merged = Checklist.merge(checklist.items, items)
+        if merged != items || (checklist.archivedAt != nil && archivedAt == nil) {
+            // This Mac knows more: iCloud gets the whole.
+            try enqueue(db, [record.id])
+        }
+        if merged != checklist.items || (checklist.archivedAt == nil && archivedAt != nil) {
+            checklist.items = merged
+            checklist.archivedAt = checklist.archivedAt ?? archivedAt
+            try checklist.update(db)
+            result.changed = true
+        }
+        return true
     }
 
     private static func applyProject(_ db: Database, _ record: SyncRecord, result: inout SyncApplyResult) throws -> Bool {
