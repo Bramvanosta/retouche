@@ -24,8 +24,9 @@ enum CaptureError: Error, LocalizedError {
 
 enum ScreenCapturer {
     /// The window alone, without its shadow or the cursor, at the full resolution of its display.
-    static func capture(windowID: CGWindowID) async throws -> WindowShot {
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+    /// `onScreenOnly`: false to reach a window of another Space.
+    static func capture(windowID: CGWindowID, onScreenOnly: Bool = true) async throws -> WindowShot {
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: onScreenOnly)
         guard let window = content.windows.first(where: { $0.windowID == windowID }) else {
             throw CaptureError.windowGone
         }

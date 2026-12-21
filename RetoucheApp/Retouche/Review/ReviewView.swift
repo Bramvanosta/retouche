@@ -185,12 +185,7 @@ private struct RemarkDetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     header
-                    CaptureWithShapes(shown: shown)
-                        .onTapGesture(count: 2) { model.openImage() }
-                        .contextMenu {
-                            Button("Open Capture") { model.openImage() }
-                            Button("Show in Finder") { model.revealImage() }
-                        }
+                    captures
                     Text(remark.note)
                         .font(.title3)
                         .textSelection(.enabled)
@@ -212,6 +207,73 @@ private struct RemarkDetailView: View {
                 .background(.bar)
                 .overlay(alignment: .top) { Divider() }
         }
+    }
+
+    /// The capture; next to it, the same window as it is now, while checking a fix.
+    @ViewBuilder
+    private var captures: some View {
+        let before = CaptureWithShapes(shown: shown)
+            .onTapGesture(count: 2) { model.openImage() }
+            .contextMenu {
+                Button("Open Capture") { model.openImage() }
+                Button("Show in Finder") { model.revealImage() }
+            }
+        if let after = model.after {
+            HStack(alignment: .top, spacing: 14) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Before").font(.headline)
+                    before
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Now").font(.headline)
+                    Image(nsImage: after.image)
+                        .resizable()
+                        .interpolation(.high)
+                        .aspectRatio(contentMode: .fit)
+                        .frame(maxHeight: 420)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+                }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                if let place = differentPlace(after) {
+                    Label("This window now shows \(place), not the same page.", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                }
+                if detail.capture.hiddenAreas != nil {
+                    Label("The areas you hid are hidden here too. Check that nothing private shows elsewhere.", systemImage: "eye.slash")
+                }
+                HStack {
+                    Text("Validate or Reopen keeps it in the history.").foregroundStyle(.secondary)
+                    Button("Capture Again") { model.compareWithNow() }.disabled(model.isComparing)
+                    Button("Remove") { model.removeAfter() }
+                }
+            }
+            .font(.callout)
+        } else {
+            before
+            if remark.status == .readyForReview, detail.capture.bundleId != nil {
+                HStack {
+                    Button {
+                        model.compareWithNow()
+                    } label: {
+                        Label("Compare with Now", systemImage: "rectangle.split.2x1")
+                    }
+                    .disabled(model.isComparing)
+                    .help("Capture the same window again, and show it next to this one")
+                    if model.isComparing { ProgressView().controlSize(.small) }
+                }
+            }
+        }
+    }
+
+    /// The page the window shows now, when it is another one than on the capture.
+    private func differentPlace(_ after: ReviewModel.After) -> String? {
+        guard let before = detail.capture.url.flatMap(URLComponents.init(string:)),
+              let url = after.pending.context.url, let now = URLComponents(string: url),
+              (before.host, before.port) != (now.host, now.port) || before.path != now.path
+        else { return nil }
+        return (now.host ?? "") + now.path
     }
 
     private var header: some View {
@@ -431,7 +493,7 @@ private struct EventRow: View {
         case .renumbered:
             return "Renumbered: it was \(event.body ?? "another number"), which another Mac had given first"
         case .attachment:
-            return "\(who) attached a capture"
+            return event.role == .after ? "\(who) captured it again, after the fix" : "\(who) attached a capture"
         case .triage:
             let labels = event.triage?.labels ?? []
             return labels.isEmpty ? "\(who) cleared how it is sorted" : "\(who) sorted it: \(labels.joined(separator: " · "))"

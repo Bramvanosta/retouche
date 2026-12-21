@@ -36,6 +36,16 @@ final class ReviewModel {
         var image: NSImage?
     }
 
+    /// The window as it is now, next to the capture, until the user validates or reopens the remark.
+    struct After {
+        var remarkID: String
+        var pending: PendingCapture
+        var image: NSImage
+    }
+
+    private(set) var after: After?
+    private(set) var isComparing = false
+
     private(set) var projects: [Project] = []
     /// Remarks that are not closed, by project key.
     private(set) var activeCounts: [String: Int] = [:]
@@ -46,7 +56,14 @@ final class ReviewModel {
     /// Keeps the remarks whose ID or note holds it.
     var searchText = "" { didSet { if searchText != oldValue { reloadList() } } }
     private(set) var summaries: [RemarkSummary] = []
-    var selectedID: String? { didSet { if selectedID != oldValue { reloadShown() } } }
+    var selectedID: String? {
+        didSet {
+            guard selectedID != oldValue else { return }
+            if after?.remarkID != selectedID { after = nil }
+            errorMessage = nil
+            reloadShown()
+        }
+    }
     private(set) var shown: Shown?
     private(set) var errorMessage: String?
 
@@ -95,8 +112,52 @@ final class ReviewModel {
         guard let id = shown?.detail.item.id else { return }
         run {
             let text = message.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let after, after.remarkID == id, let projectId = shown?.detail.item.remark.projectId,
+               action.kind == .validate || action.kind == .reopen {
+                try Self.attach(after.pending, to: id, projectId: projectId, hiddenAreas: shown?.detail.capture.hiddenAreas, in: $0)
+                self.after = nil
+            }
             try $0.setStatus(of: id, to: action.to, by: .user, message: text.isEmpty ? nil : text)
         }
+    }
+
+    /// Captures the same window again, to show it next to the capture. Nothing is saved until the
+    /// user validates or reopens the remark.
+    func compareWithNow() {
+        guard let detail = shown?.detail, !isComparing else { return }
+        isComparing = true
+        errorMessage = nil
+        Task {
+            defer { isComparing = false }
+            do {
+                show(after: try await WindowRecapture.capture(like: detail.capture), for: detail.item.id)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    func show(after pending: PendingCapture, for id: String) {
+        guard selectedID == id else { return }
+        after = After(remarkID: id, pending: pending, image: NSImage(cgImage: pending.image, size: pending.pointSize))
+    }
+
+    func removeAfter() {
+        after = nil
+    }
+
+    private static func attach(
+        _ pending: PendingCapture, to id: String, projectId: Int64, hiddenAreas: [RetoucheCore.Shape]?, in store: RetoucheStore
+    ) throws {
+        try store.attachCapture(
+            CaptureDraft(
+                id: pending.id, projectId: projectId, context: pending.context,
+                windowWidth: Double(pending.pointSize.width), windowHeight: Double(pending.pointSize.height),
+                scale: pending.scale, imagePath: CaptureFiles.original(captureId: pending.id),
+                remarks: [], hiddenAreas: hiddenAreas ?? []
+            ),
+            imageData: pending.pngData, to: id, role: .after
+        )
     }
 
     func comment(_ message: String) {

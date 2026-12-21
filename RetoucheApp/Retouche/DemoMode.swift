@@ -23,6 +23,11 @@ enum DemoMode {
         window.setFrameOrigin(NSPoint(x: -20000, y: 0))
         window.orderFrontRegardless()
         model.reveal(id)
+        // `RETOUCHE_DEMO_AFTER=<png>`: as if the window had been captured again.
+        if let path = ProcessInfo.processInfo.environment["RETOUCHE_DEMO_AFTER"],
+           let after = try? ImageImport.pending(from: URL(fileURLWithPath: path)) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { model.show(after: after, for: id) }
+        }
         demoWindow = window
         print("Demo window \(window.windowNumber)")
     }
