@@ -62,7 +62,9 @@ public enum RetoucheServer {
                 URL, window title and size), where the remark points on the image (shape.px, in \
                 pixels), its history, and the images. Look at the close-up first: it shows exactly what \
                 the remark is about; then the whole capture, for context. Use the visible texts, the \
-                URL route and the screen's name to find the code. If the remark is unclear or a matter \
+                URL route and the screen's name to find the code. Captures the user attached later \
+                (attachment events, often when reopening a fix) come after the remark's own images: the \
+                latest shows what still does not work. If the remark is unclear or a matter \
                 of taste without a clear direction, ask with set_status needs_info rather than guess.
                 """,
             inputSchema: [

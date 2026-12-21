@@ -99,7 +99,7 @@ public struct RetoucheTools: Sendable {
         let detail = try store.detail(of: try arguments.required("id"))
         let remark = detail.item.remark
         let capture = detail.capture
-        let images = imageFiles(for: remark, in: capture)
+        let images = imageFiles(for: remark, in: capture) + attachmentFiles(detail.events)
 
         var content: [Tool.Content] = []
         var imageOutputs: [RemarkOutput.Image] = []
@@ -130,7 +130,11 @@ public struct RetoucheTools: Sendable {
                 window: "\(capture.windowWidth.compact)×\(capture.windowHeight.compact) pt, scale \(capture.scale.compact)"
             ),
             shape: remark.shape.pixels(width: capture.pixelWidth, height: capture.pixelHeight).output,
-            history: detail.events.map(event),
+            history: detail.events.map { event in
+                var output = self.event(event)
+                output.image = event.captureId.flatMap(attachmentFile)?.path
+                return output
+            },
             images: imageOutputs
         )
         content.append(.text(JSONOutput.encode(output)))
@@ -224,6 +228,27 @@ public struct RetoucheTools: Sendable {
             ))
         }
         return files
+    }
+
+    /// The captures the user attached to the remark later, oldest first: each with what they drew on it.
+    func attachmentFiles(_ events: [RemarkEvent]) -> [ImageFile] {
+        events.filter { $0.kind == .attachment }.compactMap { event in
+            guard let captureId = event.captureId, let url = attachmentFile(captureId) else { return nil }
+            let comment = event.body.map { " Their comment: \($0)" } ?? ""
+            return ImageFile(
+                kind: "attachment",
+                title: "Capture attached \(format(event.createdAt))",
+                description: "A capture the user attached to this remark later, with what they drew on it.\(comment)",
+                url: url
+            )
+        }
+    }
+
+    /// An attached capture's image: with the shapes drawn, else as captured.
+    func attachmentFile(_ captureId: String) -> URL? {
+        [CaptureFiles.attachment(captureId: captureId), CaptureFiles.original(captureId: captureId)]
+            .map { dataDirectory.appendingPathComponent($0) }
+            .first { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     // MARK: - Formatting

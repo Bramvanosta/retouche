@@ -256,6 +256,7 @@ struct ShowCommand: ParsableCommand {
             case .created: line += "  created"
             case .comment: line += "  commented"
             case .renumbered: line += "  renumbered, formerly \(event.body ?? "?")"
+            case .attachment: line += "  attached a capture"
             case .statusChange:
                 line += "  \(event.fromStatus?.rawValue ?? "?") → \(event.toStatus?.rawValue ?? "?")"
             }

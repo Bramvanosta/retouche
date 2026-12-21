@@ -185,6 +185,35 @@ struct RetoucheToolsTests {
         #expect(data == Data([0x89, 0x50, 0x4E, 0x47, 1, 2, 3]))
     }
 
+    @Test("get_remark: captures attached later come after the remark's images, named in the history")
+    func attachments() throws {
+        try capture([RemarkDraft(shape: .pin(x: 0.5, y: 0.5), note: "Truncated title")])
+        let id = UUID().uuidString.lowercased()
+        let attached = try store.attachCapture(
+            CaptureDraft(
+                id: id, projectId: try #require(try store.project(key: "MA")?.id), context: CaptureContext(),
+                windowWidth: 1280, windowHeight: 800, scale: 2, imagePath: CaptureFiles.original(captureId: id),
+                remarks: [], createdAt: Date(timeIntervalSince1970: 1_797_507_720)  // 2026-12-17T11:42:00Z
+            ),
+            imageData: Data("attached".utf8), to: "MA-1", message: "Still cut", dataDirectory: tools.dataDirectory
+        )
+
+        let result = tools.call("get_remark", ["id": "MA-1"])
+        let output = try json(result)
+        let images = try #require(output["images"] as? [[String: Any]])
+        #expect(images.map { $0["kind"] as? String } == ["capture", "attachment"])
+        #expect((images[1]["description"] as? String)?.hasSuffix("Their comment: Still cut") == true)
+        let history = try #require(output["history"] as? [[String: Any]])
+        #expect(history.map { $0["event"] as? String } == ["created", "attachment"])
+        #expect(history[1]["text"] as? String == "Still cut")
+        #expect((history[1]["image"] as? String)?.hasSuffix(CaptureFiles.original(captureId: attached.capture.id)) == true)
+        #expect(result.content.contains { $0.textValue == "Capture attached 2026-12-17T11:42:00Z: original.png" })
+        #expect(result.content.contains {
+            if case let .image(data, _, _, _) = $0 { return data == Data("attached".utf8) }
+            return false
+        })
+    }
+
     @Test("get_remark: the close-up first, then the highlighted capture, when the app made them")
     func derivedImages() throws {
         let saved = try capture([
