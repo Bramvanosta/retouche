@@ -53,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DemoMode.showIfRequested(in: editor)
         DemoMode.showReviewIfRequested(review)
         DemoMode.showSettingsIfRequested()
+        DemoMode.showArchiveIfRequested()
         if ProcessInfo.processInfo.environment["RETOUCHE_DEMO_MENU"] == "1", let menu = statusItem.menu {
             // Prints the menu bar menu as it opens, waiting remarks included.
             menuNeedsUpdate(menu)
@@ -163,6 +164,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updates.image = NSImage(systemSymbolName: "arrow.triangle.2.circlepath", accessibilityDescription: nil)
         menu.addItem(updates)
         menu.addItem(menuItem("Open Data Folder", action: #selector(openDataFolder), image: "folder"))
+        menu.addItem(menuItem("Import Remarks…", action: #selector(importRemarks), image: "square.and.arrow.down"))
+        menu.addItem(menuItem("Export Remarks…", action: #selector(exportRemarks), image: "square.and.arrow.up"))
         menu.addItem(.separator())
         menu.addItem(menuItem("Quit Retouche", action: #selector(quit), key: "q"))
         return menu
@@ -225,6 +228,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openSettings() {
         WindowPresenter.shared.show(id: "settings", window: SettingsWindow.make)
+    }
+
+    @objc private func importRemarks() {
+        ArchiveWindows.chooseImport()
+    }
+
+    @objc private func exportRemarks() {
+        ArchiveWindows.showExport()
+    }
+
+    /// A `.retouche` archive opened from the Finder.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls where url.pathExtension == RetoucheArchive.fileExtension {
+            ArchiveWindows.showImport(url)
+        }
     }
 
     @objc private func openDataFolder() {

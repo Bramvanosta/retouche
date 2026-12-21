@@ -101,6 +101,10 @@ The menu bar menu starts with the remarks that wait for you, the latest first: c
 
 Settings holds the shortcut, opening at login, iCloud sync, and the projects: their name, repository folder and detection rules. Open Data Folder shows the database and the images.
 
+### Export and import
+
+To share remarks with a Mac on another iCloud account, on a USB key or by message: Export Remarks, in the menu bar menu, writes some projects or all of them to a single `.retouche` file, with their captures, remarks and history. On the other Mac, open it (Import Remarks, or a double-click in the Finder): Retouche lists what it holds and what is new there, then adds what that Mac lacks without changing anything it has. Its projects keep their name and rules, its remarks their number: an imported remark whose number is taken gets the next free one, and its history keeps its former ID. A remark both Macs have gets the history it lacks, and its status follows. Importing the same file twice changes nothing; nothing is ever deleted. A project can come in under another key, to keep it apart from an unrelated one with the same key.
+
 **Sync with iCloud** (Settings → General) gives every Mac of your iCloud account the same remarks: capture on the Mac you test on, and Claude finds them on the Mac it works on; what it does comes back within seconds. The app must be open on both Macs. How it works and how it merges what two Macs did at once: [docs/icloud-sync.md](docs/icloud-sync.md).
 
 The window to capture is chosen as soon as you press the shortcut: the app in front, then its front window of normal level. Retouche never captures its own windows.

@@ -41,6 +41,22 @@ enum DemoMode {
 
     private static var demoWindow: NSWindow?
 
+    /// `RETOUCHE_DEMO_EXPORT=1` opens the export window, `RETOUCHE_DEMO_IMPORT=<archive>` the import
+    /// window on that archive, off the screens, in the background.
+    static func showArchiveIfRequested() {
+        let environment = ProcessInfo.processInfo.environment
+        if environment["RETOUCHE_DEMO_EXPORT"] == "1" {
+            ArchiveWindows.showExport()
+        } else if let path = environment["RETOUCHE_DEMO_IMPORT"] {
+            ArchiveWindows.showImport(URL(fileURLWithPath: path))
+        } else {
+            return
+        }
+        guard let window = NSApp.windows.last(where: { $0.isVisible }) else { return }
+        window.setFrameOrigin(NSPoint(x: -20000, y: 0))
+        print("Demo window \(window.windowNumber)")
+    }
+
     static func showIfRequested(in editor: EditorWindowController) {
         let environment = ProcessInfo.processInfo.environment
         guard let path = environment["RETOUCHE_DEMO_CAPTURE"],

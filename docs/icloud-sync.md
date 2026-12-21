@@ -17,6 +17,7 @@ The merging is in `RetoucheCore` (`Sync/RetoucheStore+Sync.swift`), tested by `s
 - **Status**: worked out from the whole history (`RemarkReplay`), in date order: a status change applies when the transition rules allow it from the status reached so far. One that no longer does (Claude hands over a remark you discarded meanwhile on the other Mac) stays in the history, marked *not applied*. The same history gives the same status on every Mac.
 - **Numbers**: two remarks created offline on two Macs may get the same number. The one created first keeps it; the other takes the next free number, and its history keeps its former ID.
 - **Projects**: the same key is the same project. Name and rules follow the latest change.
+- **Archives** (Export and Import Remarks) carry the same records by hand, and import them through the same merge, with two differences: what a Mac has is never overwritten (a project's name, a remark's number), and an archive never deletes anything.
 - **Deletions**: a record of a deleted project made before the deletion (a remark captured offline on the other Mac) is left aside wherever it arrives, and removed from iCloud. A project made again with the same key after the deletion is a new one, and syncs as usual.
 
 ## Setup, on the Apple Developer portal
