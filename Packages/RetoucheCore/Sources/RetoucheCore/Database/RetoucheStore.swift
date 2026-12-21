@@ -540,7 +540,7 @@ public final class RetoucheStore: Sendable {
         }
     }
 
-    private static func parse(_ id: String) throws -> RemarkID {
+    static func parse(_ id: String) throws -> RemarkID {
         guard let remarkID = RemarkID(id) else { throw StoreError.invalidRemarkID(id) }
         return remarkID
     }

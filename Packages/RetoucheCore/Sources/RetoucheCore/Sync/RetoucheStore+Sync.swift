@@ -333,6 +333,8 @@ extension RetoucheStore {
             set("toStatus", event.toStatus?.rawValue)
             if let files = event.files { fields["files"] = .strings(files) }
             set("commitSha", event.commitSha)
+            set("captureId", event.captureId)
+            if let shapes = event.shapes { fields["shapes"] = .string(try json(shapes)) }
             fields["createdAt"] = .date(event.createdAt)
         }
         return SyncRecord(id: id, fields: fields)
@@ -577,6 +579,9 @@ extension RetoucheStore {
         guard let remarkId = try Int64.fetchOne(
             db, sql: "SELECT id FROM remark WHERE uuid = ?", arguments: [remarkUUID]
         ) else { return false }
+        // An attachment waits for its capture.
+        let captureId = record.string("captureId")
+        if let captureId, try Capture.fetchOne(db, key: captureId) == nil { return false }
         var event = RemarkEvent(
             id: nil, remarkId: remarkId, author: author, kind: kind,
             body: record.string("body"),
@@ -586,7 +591,10 @@ extension RetoucheStore {
             createdAt: createdAt
         )
         event.uuid = uuid
+        event.captureId = captureId
+        event.shapes = decodeJSON([Shape].self, record.string("shapes"))
         try event.insert(db)
+        if let captureId, event.shapes != nil { result.capturesToRender.insert(captureId) }
         touched.insert(remarkId)
         result.changed = true
         return true

@@ -70,6 +70,9 @@ public enum EventKind: String, Codable, Hashable, Sendable {
     /// The remark got a new number: another Mac had given its number to an earlier remark.
     /// `body` holds the former ID.
     case renumbered
+    /// The user attached a capture to the remark, say while checking a fix: `captureId` names it,
+    /// `shapes` what they drew on it, `body` their comment.
+    case attachment
 }
 
 /// One entry in a remark's history.
@@ -90,6 +93,10 @@ public struct RemarkEvent: Codable, Hashable, Sendable, Identifiable {
     /// A status change that did not apply: on another Mac, an earlier change had already
     /// moved the remark to a status this one cannot follow.
     public var overridden: Bool = false
+    /// The capture an attachment adds to the remark.
+    public var captureId: String? = nil
+    /// What the user drew on the attached capture.
+    public var shapes: [Shape]? = nil
 }
 
 // MARK: - Persistence

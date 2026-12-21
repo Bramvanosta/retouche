@@ -19,6 +19,11 @@ public enum CaptureFiles {
         "\(folder(captureId: captureId))/focus-\(number).png"
     }
 
+    /// `captures/<id>/attachment.png`: a capture attached to a remark, with what the user drew on it.
+    public static func attachment(captureId: String) -> String {
+        "\(folder(captureId: captureId))/attachment.png"
+    }
+
     /// `captures/<id>/crop-<n>.png`: the area remark `n` points at, at full resolution.
     public static func crop(captureId: String, number: Int) -> String {
         "\(folder(captureId: captureId))/crop-\(number).png"

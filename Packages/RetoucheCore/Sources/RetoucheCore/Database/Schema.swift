@@ -126,6 +126,14 @@ enum Schema {
             }
         }
 
+        // A capture attached to a remark that already exists, as an event of its history.
+        migrator.registerMigration("v4-attachments") { db in
+            try db.alter(table: "remark_event") { t in
+                t.add(column: "capture_id", .text).references("capture", onDelete: .setNull)
+                t.add(column: "shapes", .text)
+            }
+        }
+
         return migrator
     }
 }
