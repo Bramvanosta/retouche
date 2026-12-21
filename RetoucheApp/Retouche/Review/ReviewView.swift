@@ -168,6 +168,7 @@ private struct RemarkDetailView: View {
     let model: ReviewModel
     let shown: ReviewModel.Shown
     @State private var message = ""
+    @State private var confirmsDiscard = false
 
     private var detail: RemarkDetail { shown.detail }
     private var remark: Remark { detail.item.remark }
@@ -277,19 +278,42 @@ private struct RemarkDetailView: View {
                 .returnInsertsNewline()
                 .textFieldStyle(.roundedBorder)
             HStack {
-                Button("Comment") {
+                // Discard stays apart, on the left, and asks first: never the button at hand.
+                if let discard = actions.first(where: { $0.kind == .discard }) {
+                    Button(discard.title, role: .destructive) { confirmsDiscard = true }
+                        .confirmationDialog(
+                            "Discard \(detail.item.id)?",
+                            isPresented: $confirmsDiscard
+                        ) {
+                            Button(discard.title, role: .destructive) {
+                                model.perform(discard, message: message)
+                                message = ""
+                            }
+                        } message: {
+                            Text("It leaves the active remarks and Claude's list. You can restore it from Closed.")
+                        }
+                }
+                Spacer()
+                let others = actions.filter { $0.kind != .discard }
+                let comment = Button("Comment") {
                     model.comment(message)
                     message = ""
                 }
                 .disabled(trimmed.isEmpty)
-                Spacer()
-                ForEach(Array(actions.reversed())) { action in
-                    let button = Button(action.title, role: action.kind == .discard ? .destructive : nil) {
+                if others.isEmpty {
+                    // Nothing else to do here: commenting is the main action.
+                    comment.buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.return, modifiers: .command)
+                } else {
+                    comment
+                }
+                ForEach(Array(others.reversed())) { action in
+                    let button = Button(action.title) {
                         model.perform(action, message: message)
                         message = ""
                     }
                     .disabled(action.message == .required && trimmed.isEmpty)
-                    if action.id == actions.first?.id {
+                    if action.id == others.first?.id {
                         button.buttonStyle(.borderedProminent)
                             .keyboardShortcut(.return, modifiers: .command)
                     } else {
