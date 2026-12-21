@@ -33,10 +33,12 @@ public struct RemarkSummary: Hashable, Sendable, Identifiable {
 public struct RemarkDraft: Hashable, Sendable {
     public var shape: Shape
     public var note: String
+    public var triage: RemarkTriage
 
-    public init(shape: Shape, note: String) {
+    public init(shape: Shape, note: String, triage: RemarkTriage = RemarkTriage()) {
         self.shape = shape
         self.note = note
+        self.triage = triage
     }
 }
 
@@ -52,6 +54,8 @@ public struct CaptureDraft: Hashable, Sendable {
     public var imagePath: String
     /// Without remarks, the general note becomes one remark that targets the whole window.
     public var remarks: [RemarkDraft]
+    /// How the remark on the whole window is sorted, when the general note makes one.
+    public var triage: RemarkTriage
     public var createdAt: Date
 
     public init(
@@ -64,6 +68,7 @@ public struct CaptureDraft: Hashable, Sendable {
         generalNote: String? = nil,
         imagePath: String,
         remarks: [RemarkDraft],
+        triage: RemarkTriage = RemarkTriage(),
         createdAt: Date = Date()
     ) {
         self.id = id
@@ -75,6 +80,7 @@ public struct CaptureDraft: Hashable, Sendable {
         self.generalNote = generalNote
         self.imagePath = imagePath
         self.remarks = remarks
+        self.triage = triage
         self.createdAt = createdAt
     }
 }
@@ -284,7 +290,7 @@ public final class RetoucheStore: Sendable {
         var remarkDrafts = draft.remarks
         if remarkDrafts.isEmpty {
             guard let generalNote else { throw StoreError.emptyNote(number: 1) }
-            remarkDrafts = [RemarkDraft(shape: .window, note: generalNote)]
+            remarkDrafts = [RemarkDraft(shape: .window, note: generalNote, triage: draft.triage)]
         }
         var notes: [String] = []
         for (index, remarkDraft) in remarkDrafts.enumerated() {
@@ -296,6 +302,7 @@ public final class RetoucheStore: Sendable {
         }
         let shapes = remarkDrafts.map(\.shape)
         let notesToSave = notes
+        let triages = remarkDrafts.map { $0.triage.isEmpty ? nil : $0.triage }
 
         return try writer.write { db in
             guard var project = try Project.fetchOne(db, id: draft.projectId), let projectId = project.id else {
@@ -334,12 +341,14 @@ public final class RetoucheStore: Sendable {
                     updatedAt: draft.createdAt,
                     closedAt: nil
                 )
+                remark.triage = triages[index]
                 try remark.insert(db)
                 var event = RemarkEvent(
                     id: nil, remarkId: remark.id!, author: .user, kind: .created,
                     body: nil, fromStatus: nil, toStatus: .open, files: nil, commitSha: nil,
                     createdAt: draft.createdAt
                 )
+                event.triage = triages[index]
                 try event.insert(db)
                 changes += [.remark(remark.uuid), .event(event.uuid)]
                 items.append(RemarkItem(remark: remark, projectKey: project.key))

@@ -61,6 +61,8 @@ public struct Remark: Codable, Hashable, Sendable, Identifiable {
     public var updatedAt: Date
     /// When the remark was validated or discarded.
     public var closedAt: Date?
+    /// How the user sorts it: the latest one in its history.
+    public var triage: RemarkTriage? = nil
 }
 
 public enum EventKind: String, Codable, Hashable, Sendable {
@@ -73,6 +75,8 @@ public enum EventKind: String, Codable, Hashable, Sendable {
     /// The user attached a capture to the remark, say while checking a fix: `captureId` names it,
     /// `shapes` what they drew on it, `body` their comment.
     case attachment
+    /// The user changed how the remark is sorted: `triage` holds the whole of it.
+    case triage
 }
 
 /// One entry in a remark's history.
@@ -97,6 +101,8 @@ public struct RemarkEvent: Codable, Hashable, Sendable, Identifiable {
     public var captureId: String? = nil
     /// What the user drew on the attached capture.
     public var shapes: [Shape]? = nil
+    /// How the remark is sorted from then on: set when it is created, or changed later.
+    public var triage: RemarkTriage? = nil
 }
 
 // MARK: - Persistence

@@ -7,16 +7,18 @@ public enum AnnotationTool: String, CaseIterable, Hashable, Sendable {
     case pin
 }
 
-/// A remark being written in the editor: its shape and its note. Its number is its place in the list.
+/// A remark being written in the editor: its shape, its note and how it is sorted. Its number is its place in the list.
 public struct DraftAnnotation: Identifiable, Hashable, Sendable {
     public let id: UUID
     public var shape: Shape
     public var note: String
+    public var triage: RemarkTriage
 
-    public init(id: UUID = UUID(), shape: Shape, note: String = "") {
+    public init(id: UUID = UUID(), shape: Shape, note: String = "", triage: RemarkTriage = RemarkTriage()) {
         self.id = id
         self.shape = shape
         self.note = note
+        self.triage = triage
     }
 }
 

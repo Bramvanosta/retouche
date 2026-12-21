@@ -134,6 +134,16 @@ enum Schema {
             }
         }
 
+        // How the user sorts a remark: bug or impression, category, priority. The remark holds the
+        // latest, its history every one.
+        migrator.registerMigration("v5-triage") { db in
+            for table in ["remark", "remark_event"] {
+                try db.alter(table: table) { t in
+                    t.add(column: "triage", .text)
+                }
+            }
+        }
+
         return migrator
     }
 }

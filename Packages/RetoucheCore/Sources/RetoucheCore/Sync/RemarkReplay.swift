@@ -12,6 +12,7 @@ public enum RemarkReplay {
         public var status: RemarkStatus
         public var updatedAt: Date
         public var closedAt: Date?
+        public var triage: RemarkTriage?
         /// The UUIDs of the status changes that did not apply.
         public var overridden: Set<String>
     }
@@ -27,9 +28,10 @@ public enum RemarkReplay {
     }
 
     public static func replay(_ events: [RemarkEvent], createdAt: Date) -> Outcome {
-        var outcome = Outcome(status: .open, updatedAt: createdAt, closedAt: nil, overridden: [])
+        var outcome = Outcome(status: .open, updatedAt: createdAt, closedAt: nil, triage: nil, overridden: [])
         for event in ordered(events) {
             outcome.updatedAt = max(outcome.updatedAt, event.createdAt)
+            outcome.triage = event.triage ?? outcome.triage
             guard event.kind == .statusChange, let target = event.toStatus else { continue }
             guard TransitionRules.requirement(from: outcome.status, to: target, by: event.author) != nil else {
                 outcome.overridden.insert(event.uuid)

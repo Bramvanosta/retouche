@@ -10,8 +10,8 @@ import GRDB
 /// - `applySyncRecords(_:)` merges what another Mac sent.
 ///
 /// Captures, remarks and events never change once written, except a remark's number; a
-/// project's name and rules go by the latest change. A remark's status is worked out from its
-/// history (`RemarkReplay`). The one deletion is a project's: its record stays in iCloud with
+/// project's name and rules go by the latest change. A remark's status and how it is sorted are
+/// worked out from its history (`RemarkReplay`). The one deletion is a project's: its record stays in iCloud with
 /// the date of the deletion, its other records leave, and every Mac deletes what it had of it.
 /// A record of the project made before that date never comes back; a project made again
 /// with the same key afterwards is a new one.
@@ -335,6 +335,7 @@ extension RetoucheStore {
             set("commitSha", event.commitSha)
             set("captureId", event.captureId)
             if let shapes = event.shapes { fields["shapes"] = .string(try json(shapes)) }
+            if let triage = event.triage { fields["triage"] = .string(try json(triage)) }
             fields["createdAt"] = .date(event.createdAt)
         }
         return SyncRecord(id: id, fields: fields)
@@ -566,7 +567,7 @@ extension RetoucheStore {
         if try RemarkEvent.filter(Column("uuid") == uuid).fetchCount(db) > 0 { return true }
         guard let remarkUUID = record.string("remark"),
               let author = record.string("author").flatMap(Author.init(rawValue:)),
-              let kind = record.string("kind").flatMap(EventKind.init(rawValue:)),
+              let kindName = record.string("kind"),
               let createdAt = record.date("createdAt") else {
             result.discarded += 1
             return true
@@ -579,6 +580,8 @@ extension RetoucheStore {
         guard let remarkId = try Int64.fetchOne(
             db, sql: "SELECT id FROM remark WHERE uuid = ?", arguments: [remarkUUID]
         ) else { return false }
+        // From a later version on another Mac: it waits here until this one is updated.
+        guard let kind = EventKind(rawValue: kindName) else { return false }
         // An attachment waits for its capture.
         let captureId = record.string("captureId")
         if let captureId, try Capture.fetchOne(db, key: captureId) == nil { return false }
@@ -593,6 +596,7 @@ extension RetoucheStore {
         event.uuid = uuid
         event.captureId = captureId
         event.shapes = decodeJSON([Shape].self, record.string("shapes"))
+        event.triage = decodeJSON(RemarkTriage.self, record.string("triage"))
         try event.insert(db)
         if let captureId, event.shapes != nil { result.capturesToRender.insert(captureId) }
         touched.insert(remarkId)
@@ -610,10 +614,12 @@ extension RetoucheStore {
         guard var remark = try Remark.fetchOne(db, id: remarkId) else { return }
         let events = try RemarkEvent.filter(Column("remark_id") == remarkId).fetchAll(db)
         let outcome = RemarkReplay.replay(events, createdAt: remark.createdAt)
-        if remark.status != outcome.status || remark.updatedAt != outcome.updatedAt || remark.closedAt != outcome.closedAt {
+        if remark.status != outcome.status || remark.updatedAt != outcome.updatedAt
+            || remark.closedAt != outcome.closedAt || remark.triage != outcome.triage {
             remark.status = outcome.status
             remark.updatedAt = outcome.updatedAt
             remark.closedAt = outcome.closedAt
+            remark.triage = outcome.triage
             try remark.update(db)
         }
         for var event in events where event.overridden != outcome.overridden.contains(event.uuid) {
