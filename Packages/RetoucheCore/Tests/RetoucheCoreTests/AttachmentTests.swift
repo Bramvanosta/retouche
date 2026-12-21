@@ -180,8 +180,10 @@ struct AttachmentTests {
     @Test("An archive carries attachments, under the key the project gets")
     func archives() throws {
         let id = try remark(store, at: at(1))
+        let captured = try draft(store, at: at(10))
         let attached = try store.attachCapture(
-            try draft(store, at: at(10)), imageData: image, to: id, message: "Here", dataDirectory: folder
+            captured, imageData: image, files: [CaptureFiles.clip(captureId: captured.id): Data("clip".utf8)],
+            to: id, message: "Here", dataDirectory: folder
         )
         let url = folder.appendingPathComponent("a.retouche")
         try store.exportArchive(to: url, dataDirectory: folder)
@@ -195,5 +197,7 @@ struct AttachmentTests {
         #expect(event.kind == .attachment && event.captureId == attached.capture.id)
         let image = otherFolder.appendingPathComponent(CaptureFiles.original(captureId: attached.capture.id))
         #expect(FileManager.default.fileExists(atPath: image.path))
+        let clip = otherFolder.appendingPathComponent(CaptureFiles.clip(captureId: attached.capture.id))
+        #expect(try Data(contentsOf: clip) == Data("clip".utf8))
     }
 }

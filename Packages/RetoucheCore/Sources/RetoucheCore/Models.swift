@@ -39,6 +39,8 @@ public struct Capture: Codable, Hashable, Sendable, Identifiable {
     public var imagePath: String
     /// The areas the user hid before saving, as rectangles: the image never held them.
     public var hiddenAreas: [Shape]? = nil
+    /// What the user did in the window before capturing it.
+    public var steps: [ReproStep]? = nil
 
     public var context: CaptureContext {
         CaptureContext(appName: appName, bundleId: bundleId, windowTitle: windowTitle, url: url)

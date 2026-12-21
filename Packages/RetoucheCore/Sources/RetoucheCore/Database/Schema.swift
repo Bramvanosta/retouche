@@ -176,6 +176,13 @@ enum Schema {
             try db.execute(sql: "DELETE FROM sync_setting WHERE key = 'zoneChangeToken'")
         }
 
+        // What the user did before a capture, recorded with the clip.
+        migrator.registerMigration("v9-steps") { db in
+            try db.alter(table: "capture") { t in
+                t.add(column: "steps", .text)
+            }
+        }
+
         return migrator
     }
 }

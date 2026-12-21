@@ -15,11 +15,13 @@ extension RetoucheStore {
     ///
     /// With `reopen`, a remark to review or validated goes back to the to-do list, and a question
     /// is answered: the capture says why. The capture goes in the remark's project, whatever
-    /// `draft.projectId` says; its own remarks, if any, are ignored.
+    /// `draft.projectId` says; its own remarks, if any, are ignored. `files`: the clip and its
+    /// storyboard, by path relative to the data folder.
     @discardableResult
     public func attachCapture(
         _ draft: CaptureDraft,
         imageData: Data,
+        files: [String: Data] = [:],
         to id: String,
         shapes: [Shape] = [],
         message: String? = nil,
@@ -37,6 +39,9 @@ extension RetoucheStore {
         let attached: AttachedCapture
         do {
             try imageData.write(to: dataDirectory.appendingPathComponent(draft.imagePath), options: .atomic)
+            for (path, data) in files {
+                try data.write(to: dataDirectory.appendingPathComponent(path), options: .atomic)
+            }
             attached = try writer.write { db in
                 var (remark, project) = try Self.fetch(db, remarkID)
                 guard let projectId = project.id else { throw StoreError.projectNotFound(project.key) }
@@ -48,6 +53,7 @@ extension RetoucheStore {
                     generalNote: nil, imagePath: draft.imagePath
                 )
                 capture.hiddenAreas = draft.hiddenAreas.isEmpty ? nil : draft.hiddenAreas
+                capture.steps = draft.steps.isEmpty ? nil : draft.steps
                 try capture.insert(db)
 
                 var event = RemarkEvent(

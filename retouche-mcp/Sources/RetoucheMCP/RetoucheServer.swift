@@ -71,7 +71,9 @@ public enum RetoucheServer {
                 be fixed; an impression is a matter of taste, so unless the note says what to do, \
                 propose two or three options with set_status needs_info before changing the code. If \
                 the remark is unclear, ask the same way rather than guess. A mosaic on an image covers \
-                private data the user hid (hidden_areas): it is not part of the interface, nor a bug.
+                private data the user hid (hidden_areas): it is not part of the interface, nor a bug. \
+                When the user recorded what led to the capture, steps lists what they did and a storyboard \
+                shows the window as it changed: follow the steps to reproduce the problem before fixing it.
                 """,
             inputSchema: [
                 "type": "object",

@@ -58,6 +58,7 @@ public struct CaptureDraft: Hashable, Sendable {
     public var triage: RemarkTriage
     /// The areas already hidden on the image.
     public var hiddenAreas: [Shape]
+    public var steps: [ReproStep]
     public var createdAt: Date
 
     public init(
@@ -72,6 +73,7 @@ public struct CaptureDraft: Hashable, Sendable {
         remarks: [RemarkDraft],
         triage: RemarkTriage = RemarkTriage(),
         hiddenAreas: [Shape] = [],
+        steps: [ReproStep] = [],
         createdAt: Date = Date()
     ) {
         self.id = id
@@ -85,6 +87,7 @@ public struct CaptureDraft: Hashable, Sendable {
         self.remarks = remarks
         self.triage = triage
         self.hiddenAreas = hiddenAreas
+        self.steps = steps
         self.createdAt = createdAt
     }
 }
@@ -333,6 +336,7 @@ public final class RetoucheStore: Sendable {
                 imagePath: draft.imagePath
             )
             capture.hiddenAreas = draft.hiddenAreas.isEmpty ? nil : draft.hiddenAreas
+            capture.steps = draft.steps.isEmpty ? nil : draft.steps
             try capture.insert(db)
             var changes: [SyncRecordID] = [.capture(capture.id)]
 

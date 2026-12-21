@@ -24,6 +24,16 @@ public enum CaptureFiles {
         "\(folder(captureId: captureId))/attachment.png"
     }
 
+    /// `captures/<id>/clip.mp4`: the window during the seconds before the capture.
+    public static func clip(captureId: String) -> String {
+        "\(folder(captureId: captureId))/clip.mp4"
+    }
+
+    /// `captures/<id>/storyboard.png`: the clip in a few images, for Claude.
+    public static func storyboard(captureId: String) -> String {
+        "\(folder(captureId: captureId))/storyboard.png"
+    }
+
     /// `captures/<id>/crop-<n>.png`: the area remark `n` points at, at full resolution.
     public static func crop(captureId: String, number: Int) -> String {
         "\(folder(captureId: captureId))/crop-\(number).png"

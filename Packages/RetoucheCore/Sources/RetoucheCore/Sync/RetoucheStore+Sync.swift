@@ -312,6 +312,7 @@ extension RetoucheStore {
             fields["scale"] = .double(capture.scale)
             set("generalNote", capture.generalNote)
             if let areas = capture.hiddenAreas { fields["hiddenAreas"] = .string(try json(areas)) }
+            if let steps = capture.steps { fields["steps"] = .string(try json(steps)) }
 
         case .remark:
             guard let remark = try Remark.filter(Column("uuid") == id.id).fetchOne(db),
@@ -488,6 +489,7 @@ extension RetoucheStore {
             imagePath: CaptureFiles.original(captureId: id)
         )
         capture.hiddenAreas = decodeJSON([Shape].self, record.string("hiddenAreas"))
+        capture.steps = decodeJSON([ReproStep].self, record.string("steps"))
         try capture.insert(db)
         result.changed = true
         return true

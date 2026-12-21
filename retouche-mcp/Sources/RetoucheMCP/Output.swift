@@ -108,6 +108,12 @@ struct RemarkOutput: Encodable {
         var priority: String?
     }
 
+    struct Step: Encodable {
+        /// `-7.2 s`, from the capture.
+        var at: String
+        var did: String
+    }
+
     struct Image: Encodable {
         var kind: String
         var path: String
@@ -128,6 +134,10 @@ struct RemarkOutput: Encodable {
     var shape: ShapeOutput
     /// Covered by the user before saving, for privacy.
     var hiddenAreas: [ShapeOutput]?
+    /// What the user did in the window before the capture, in order.
+    var steps: [Step]?
+    /// The video of those seconds, for a tool that reads one.
+    var clip: String?
     var history: [Event]
     var images: [Image]
 }

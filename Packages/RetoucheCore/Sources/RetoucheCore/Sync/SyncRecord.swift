@@ -69,6 +69,13 @@ public struct SyncRecord: Hashable, Sendable, Codable {
 
     /// The name of a capture record's image asset.
     public static let imageAsset = "image"
+    /// The files a capture record carries as assets, by field: where each goes, for a capture's ID.
+    /// All but the image are optional.
+    public static let assets: [(field: String, path: @Sendable (String) -> String)] = [
+        (imageAsset, CaptureFiles.original(captureId:)),
+        ("clip", CaptureFiles.clip(captureId:)),
+        ("storyboard", CaptureFiles.storyboard(captureId:)),
+    ]
 
     func string(_ key: String) -> String? {
         if case let .string(value)? = fields[key] { return value }

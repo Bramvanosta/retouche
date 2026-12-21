@@ -110,6 +110,30 @@ struct RetoucheToolsTests {
         #expect(output["more"] == nil)
     }
 
+    @Test("What happened before the capture reaches Claude: the steps, the storyboard, and where the clip is")
+    func clip() throws {
+        let id = "with-clip"
+        try folder.write(Data([1]), to: "data/\(CaptureFiles.original(captureId: id))")
+        try folder.write(Data([2]), to: "data/\(CaptureFiles.storyboard(captureId: id))")
+        try folder.write(Data([3]), to: "data/\(CaptureFiles.clip(captureId: id))")
+        try store.saveCapture(CaptureDraft(
+            id: id, projectId: try #require(try store.project(key: "MA")?.id), context: CaptureContext(),
+            windowWidth: 100, windowHeight: 100, scale: 1, generalNote: "Nothing happens",
+            imagePath: CaptureFiles.original(captureId: id), remarks: [],
+            steps: [ReproStep(kind: .click, at: -3.25, label: "Save", role: "button")]
+        ))
+        let result = tools.call("get_remark", ["id": "MA-1"])
+        let output = try json(result)
+        #expect((output["steps"] as? [[String: String]]) == [["at": "-3.2 s", "did": "Clicked “Save” (button)"]])
+        #expect((output["clip"] as? String)?.hasSuffix("clip.mp4") == true)
+        #expect((output["images"] as? [[String: Any]])?.map { $0["kind"] as? String } == ["capture", "storyboard"])
+        let images = result.content.compactMap { block -> Data? in
+            if case let .image(data, _, _, _) = block { return data }
+            return nil
+        }
+        #expect(images == [Data([1]), Data([2])])
+    }
+
     @Test("A checklist goes to the working directory's project, and its results come back")
     func checklists() throws {
         let made = tools.call("create_checklist", [

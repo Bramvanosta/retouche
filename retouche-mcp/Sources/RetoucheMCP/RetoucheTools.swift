@@ -109,7 +109,7 @@ public struct RetoucheTools: Sendable {
         let detail = try store.detail(of: try arguments.required("id"))
         let remark = detail.item.remark
         let capture = detail.capture
-        let images = imageFiles(for: remark, in: capture) + attachmentFiles(detail.events)
+        let images = imageFiles(for: remark, in: capture) + storyboardFiles(capture.id) + attachmentFiles(detail.events)
 
         var content: [Tool.Content] = []
         var imageOutputs: [RemarkOutput.Image] = []
@@ -146,6 +146,10 @@ public struct RetoucheTools: Sendable {
             hiddenAreas: capture.hiddenAreas?.map {
                 $0.pixels(width: capture.pixelWidth, height: capture.pixelHeight).output
             },
+            steps: capture.steps?.map { step in
+                .init(at: String(format: "%.1f s", step.at), did: step.text)
+            },
+            clip: file(CaptureFiles.clip(captureId: capture.id))?.path,
             history: detail.events.map { event in
                 var output = self.event(event)
                 output.image = event.captureId.flatMap(attachmentFile)?.path
@@ -246,16 +250,25 @@ public struct RetoucheTools: Sendable {
         var url: URL
     }
 
+    /// A file of the data folder, when it exists.
+    func file(_ path: String) -> URL? {
+        let url = path.hasPrefix("/") ? URL(fileURLWithPath: path) : dataDirectory.appendingPathComponent(path)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    /// The seconds before a capture, as a few dated images.
+    func storyboardFiles(_ captureId: String) -> [ImageFile] {
+        guard let url = file(CaptureFiles.storyboard(captureId: captureId)) else { return [] }
+        return [ImageFile(
+            kind: "storyboard",
+            title: "Before the capture",
+            description: "The window in the seconds before the capture, when it changed, each image with its time. The last one is the capture.",
+            url: url
+        )]
+    }
+
     /// The close-up first, then the whole capture: the files that exist, as the app wrote them.
     func imageFiles(for remark: Remark, in capture: Capture) -> [ImageFile] {
-        let fileManager = FileManager.default
-        func file(_ path: String) -> URL? {
-            let url = path.hasPrefix("/")
-                ? URL(fileURLWithPath: path)
-                : dataDirectory.appendingPathComponent(path)
-            return fileManager.fileExists(atPath: url.path) ? url : nil
-        }
-
         var files: [ImageFile] = []
         if remark.shape != .window, let crop = file(CaptureFiles.crop(captureId: capture.id, number: remark.number)) {
             files.append(ImageFile(
@@ -287,23 +300,23 @@ public struct RetoucheTools: Sendable {
 
     /// The captures the user attached to the remark later, oldest first: each with what they drew on it.
     func attachmentFiles(_ events: [RemarkEvent]) -> [ImageFile] {
-        events.filter { $0.kind == .attachment }.compactMap { event in
-            guard let captureId = event.captureId, let url = attachmentFile(captureId) else { return nil }
+        events.filter { $0.kind == .attachment }.flatMap { event -> [ImageFile] in
+            guard let captureId = event.captureId, let url = attachmentFile(captureId) else { return [] }
             let comment = event.body.map { " Their comment: \($0)" } ?? ""
             if event.role == .after {
-                return ImageFile(
+                return [ImageFile(
                     kind: "after",
                     title: "After, \(format(event.createdAt))",
                     description: "The same window, captured again by the user while checking the fix.\(comment)",
                     url: url
-                )
+                )]
             }
-            return ImageFile(
+            return [ImageFile(
                 kind: "attachment",
                 title: "Capture attached \(format(event.createdAt))",
                 description: "A capture the user attached to this remark later, with what they drew on it.\(comment)",
                 url: url
-            )
+            )] + storyboardFiles(captureId)
         }
     }
 

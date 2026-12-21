@@ -19,6 +19,8 @@ public struct RetoucheArchive: Sendable {
     public let manifest: ArchiveManifest
     let records: [SyncRecord]
     let images: [String: ArchiveFile.Entry]
+    /// The clips and their storyboards, by name in the archive.
+    let clips: [String: ArchiveFile.Entry]
 
     /// Reads an archive's contents, leaving its images in the file until they are imported.
     public init(contentsOf url: URL) throws {
@@ -41,6 +43,9 @@ public struct RetoucheArchive: Sendable {
             images[String(entry.name.dropFirst("images/".count).dropLast(".png".count))] = entry
         }
         self.images = images
+        clips = Dictionary(
+            entries.filter { $0.name.hasPrefix("clips/") }.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first }
+        )
     }
 }
 
@@ -180,6 +185,12 @@ extension RetoucheStore {
                 if let data = try? Data(contentsOf: image) {
                     try file.add("images/\(record.id.id).png", data)
                 }
+                // Older versions leave these aside.
+                for (folder, path) in Self.clipEntries(captureId: record.id.id) {
+                    if let data = try? Data(contentsOf: dataDirectory.appendingPathComponent(path)) {
+                        try file.add(folder, data)
+                    }
+                }
             }
             try file.close()
             if FileManager.default.fileExists(atPath: url.path) {
@@ -192,6 +203,14 @@ extension RetoucheStore {
             throw error
         }
         return manifest
+    }
+
+    /// The clip of a capture and its storyboard: their names in an archive, their paths here.
+    private static func clipEntries(captureId: String) -> [(name: String, path: String)] {
+        [
+            ("clips/\(captureId).mp4", CaptureFiles.clip(captureId: captureId)),
+            ("clips/\(captureId).png", CaptureFiles.storyboard(captureId: captureId)),
+        ]
     }
 
     // MARK: - Import
@@ -274,6 +293,11 @@ extension RetoucheStore {
                 at: destination.deletingLastPathComponent(), withIntermediateDirectories: true
             )
             try ArchiveFile.data(of: entry, in: archive.url).write(to: destination, options: .atomic)
+            for (name, path) in Self.clipEntries(captureId: record.id.id) {
+                guard let entry = archive.clips[name] else { continue }
+                try ArchiveFile.data(of: entry, in: archive.url)
+                    .write(to: dataDirectory.appendingPathComponent(path), options: .atomic)
+            }
             written.append(record.id.id)
         }
 
