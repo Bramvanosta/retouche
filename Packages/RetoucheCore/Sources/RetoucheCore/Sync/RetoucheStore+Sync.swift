@@ -121,6 +121,12 @@ extension RetoucheStore {
     /// A capture's image must already be in the data folder.
     @discardableResult
     public func applySyncRecords(_ records: [SyncRecord]) throws -> SyncApplyResult {
+        try applySyncRecords(records, keepingLocal: false)
+    }
+
+    /// `keepingLocal`: an import, which takes no number from a remark of this Mac and changes
+    /// none, rather than the sync, where the remark created first keeps its number.
+    func applySyncRecords(_ records: [SyncRecord], keepingLocal: Bool) throws -> SyncApplyResult {
         try writer.write { db in
             let encoder = JSONEncoder()
             for record in records {
@@ -145,7 +151,9 @@ extension RetoucheStore {
                         let name: String = row["record_name"]
                         let applied: Bool
                         if let record = try? decoder.decode(SyncRecord.self, from: row["record"] as Data) {
-                            applied = try Self.apply(db, record, result: &result, touched: &touched)
+                            applied = try Self.apply(
+                                db, record, keepingLocal: keepingLocal, result: &result, touched: &touched
+                            )
                         } else {
                             result.discarded += 1
                             applied = true
@@ -334,13 +342,14 @@ extension RetoucheStore {
     private static func apply(
         _ db: Database,
         _ record: SyncRecord,
+        keepingLocal: Bool,
         result: inout SyncApplyResult,
         touched: inout Set<Int64>
     ) throws -> Bool {
         switch record.id.type {
         case .project: return try applyProject(db, record, result: &result)
         case .capture: return try applyCapture(db, record, result: &result)
-        case .remark: return try applyRemark(db, record, result: &result, touched: &touched)
+        case .remark: return try applyRemark(db, record, keepingLocal: keepingLocal, result: &result, touched: &touched)
         case .event: return try applyEvent(db, record, result: &result, touched: &touched)
         }
     }
@@ -433,6 +442,7 @@ extension RetoucheStore {
     private static func applyRemark(
         _ db: Database,
         _ record: SyncRecord,
+        keepingLocal: Bool,
         result: inout SyncApplyResult,
         touched: inout Set<Int64>
     ) throws -> Bool {
@@ -452,10 +462,12 @@ extension RetoucheStore {
               try Capture.fetchOne(db, key: captureId) != nil else { return false }
 
         if var remark = try Remark.filter(Column("uuid") == uuid).fetchOne(db) {
-            // Only the number of a remark ever changes.
-            guard remark.sequence != sequence else { return true }
+            // Only the number of a remark ever changes; an import leaves it as it is here.
+            guard remark.sequence != sequence, !keepingLocal else { return true }
             let old = RemarkID(projectKey: project.key, sequence: remark.sequence)
-            remark.sequence = try place(db, &project, uuid: uuid, createdAt: remark.createdAt, wanted: sequence, result: &result)
+            remark.sequence = try place(
+                db, &project, uuid: uuid, createdAt: remark.createdAt, wanted: sequence, keepingLocal: false, result: &result
+            )
             try remark.update(db)
             try project.update(db)
             if remark.sequence != sequence {
@@ -467,7 +479,9 @@ extension RetoucheStore {
             return true
         }
 
-        let placed = try place(db, &project, uuid: uuid, createdAt: createdAt, wanted: sequence, result: &result)
+        let placed = try place(
+            db, &project, uuid: uuid, createdAt: createdAt, wanted: sequence, keepingLocal: keepingLocal, result: &result
+        )
         var remark = Remark(
             id: nil, projectId: projectId, sequence: placed, captureId: captureId, number: number,
             shape: shape, note: note, status: .open, createdAt: createdAt, updatedAt: createdAt, closedAt: nil
@@ -488,13 +502,14 @@ extension RetoucheStore {
 
     /// The number a remark gets in its project. Two remarks with the same number: the one
     /// created first keeps it, the other one takes the next free number, and iCloud gets
-    /// its new number.
+    /// its new number. With `keepingLocal`, the remark already here keeps it.
     private static func place(
         _ db: Database,
         _ project: inout Project,
         uuid: String,
         createdAt: Date,
         wanted: Int,
+        keepingLocal: Bool,
         result: inout SyncApplyResult
     ) throws -> Int {
         func next() throws -> Int {
@@ -511,7 +526,7 @@ extension RetoucheStore {
         else { return wanted }
 
         let incomingFirst = (createdAt, uuid) < (occupant.createdAt, occupant.uuid)
-        if !incomingFirst {
+        if keepingLocal || !incomingFirst {
             return try next()
         }
         let moved = try next()
