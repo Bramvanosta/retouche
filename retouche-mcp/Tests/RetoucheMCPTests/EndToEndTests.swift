@@ -8,6 +8,30 @@ import Testing
     import SystemPackage
 #endif
 
+/// Waits for a process to end. `waitUntilExit` can wait forever off the main thread, once the process
+/// has ended: it hung the tests now and then. Make it before running the process.
+struct ProcessExit: Sendable {
+    struct TimedOut: Error {}
+    private let group = DispatchGroup()
+
+    init(of process: Process) {
+        group.enter()
+        process.terminationHandler = { [group] _ in group.leave() }
+    }
+
+    func wait(seconds: Double = 30) throws {
+        guard group.wait(timeout: .now() + seconds) == .success else { throw TimedOut() }
+    }
+
+    func wait(seconds: Double = 30) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            DispatchQueue.global().async {
+                continuation.resume(with: Result { try wait(seconds: seconds) as Void })
+            }
+        }
+    }
+}
+
 /// The built `retouche` and `retouche-mcp` executables, run as the user and Claude Code would.
 @Suite("End to end")
 struct EndToEndTests {
@@ -46,10 +70,11 @@ struct EndToEndTests {
         let stdout = Pipe(), stderr = Pipe()
         process.standardOutput = stdout
         process.standardError = stderr
+        let exit = ProcessExit(of: process)
         try process.run()
         let out = stdout.fileHandleForReading.readDataToEndOfFile()
         let err = stderr.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
+        try exit.wait()
         return Output(
             status: process.terminationStatus,
             stdout: String(decoding: out, as: UTF8.self),
@@ -104,6 +129,7 @@ struct EndToEndTests {
         server.environment = ["RETOUCHE_HOME": home.path, "CLAUDE_PROJECT_DIR": src.path]
         server.standardInput = toServer
         server.standardOutput = fromServer
+        let exit = ProcessExit(of: server)
         try server.run()
 
         let transport = StdioTransport(
@@ -120,7 +146,9 @@ struct EndToEndTests {
         #expect(connection.isStateless == (protocolMode == "stateless"))
 
         let tools = try await client.listTools().tools
-        #expect(tools.map(\.name) == ["list_projects", "list_remarks", "get_remark", "set_status", "add_comment"])
+        #expect(tools.map(\.name) == [
+            "list_projects", "list_remarks", "get_remark", "set_status", "add_comment", "create_checklist", "list_checklists",
+        ])
 
         let list = try await client.callTool(name: "list_remarks")
         let listText = try #require(list.content.first?.textValue)
@@ -155,7 +183,7 @@ struct EndToEndTests {
         await client.disconnect()
         try toServer.fileHandleForWriting.close()
         try fromServer.fileHandleForReading.close()
-        server.waitUntilExit()
+        try await exit.wait()
         #expect(server.terminationStatus == 0)
 
         // The user checks the fix, then closes the remark.
@@ -184,9 +212,10 @@ struct EndToEndTests {
         process.arguments = ["--version"]
         let output = Pipe()
         process.standardOutput = output
+        let exit = ProcessExit(of: process)
         try process.run()
         let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
+        try exit.wait()
         #expect(String(decoding: data, as: UTF8.self) == "0.1.0\n")
     }
 }
