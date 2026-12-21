@@ -383,6 +383,9 @@ private struct EventRow: View {
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
                 }
+                if let captureId = event.captureId {
+                    AttachmentThumbnail(captureId: captureId)
+                }
             }
         }
     }
@@ -396,6 +399,8 @@ private struct EventRow: View {
             return "\(who) commented"
         case .renumbered:
             return "Renumbered: it was \(event.body ?? "another number"), which another Mac had given first"
+        case .attachment:
+            return "\(who) attached a capture"
         case .statusChange:
             guard let to = event.toStatus else { return who }
             switch (event.author, to) {
@@ -409,6 +414,45 @@ private struct EventRow: View {
             case (.user, .open): return "You reopened it"
             default: return "\(who): \(to.label)"
             }
+        }
+    }
+}
+
+/// A capture attached to the remark, with what the user drew on it: a click opens it full size.
+private struct AttachmentThumbnail: View {
+    let captureId: String
+    @State private var image: NSImage?
+
+    private var url: URL? {
+        let directory = RetoucheStore.defaultDirectory()
+        return [CaptureFiles.attachment(captureId: captureId), CaptureFiles.original(captureId: captureId)]
+            .map { directory.appendingPathComponent($0) }
+            .first { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    var body: some View {
+        Group {
+            if let image {
+                Button {
+                    if let url { NSWorkspace.shared.open(url) }
+                } label: {
+                    Image(nsImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: 320, maxHeight: 200, alignment: .leading)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.quaternary))
+                }
+                .buttonStyle(.plain)
+                .help("Open the capture")
+            } else {
+                Label("The capture is not on this Mac yet", systemImage: "photo")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .task(id: captureId) {
+            image = url.flatMap(NSImage.init(contentsOf:))
         }
     }
 }

@@ -70,8 +70,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func showEditor(_ pending: PendingCapture) {
+        // Checking a fix in the review window: the capture is offered to that remark, and goes to it
+        // by default when the remark waits for the user.
+        let reviewed = WindowPresenter.shared.isShown(id: "review") ? review.shown?.detail.item : nil
+        let attach = reviewed.map { [.readyForReview, .needsInfo].contains($0.remark.status) } ?? false
         do {
-            editor.show(pending, store: try SharedStore.open())
+            editor.show(pending, store: try SharedStore.open(), suggested: reviewed, attach: attach)
         } catch {
             CaptureController.showError(error)
         }

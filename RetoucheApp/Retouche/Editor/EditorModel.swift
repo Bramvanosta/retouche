@@ -26,6 +26,19 @@ final class EditorModel {
     /// The remark whose note should take the focus: the one just drawn.
     var focusRequest: UUID?
 
+    /// New remarks from the capture, or the capture added to a remark that already exists.
+    enum Destination: Hashable {
+        case newRemarks
+        case existingRemark
+    }
+    var destination: Destination = .newRemarks
+    /// The remark the capture goes to, such as `MA-12`.
+    var remarkID: String? { didSet { if remarkID != oldValue { reopen = true } } }
+    /// The project's remarks the capture can go to: those waiting for the user first.
+    private(set) var remarkChoices: [RemarkSummary] = []
+    /// Reopen the remark, or answer its question, with the capture.
+    var reopen = true
+
     private(set) var isSaving = false
     private(set) var errorMessage: String?
 
@@ -36,7 +49,8 @@ final class EditorModel {
 
     private static let lastProjectKey = "lastProjectId"
 
-    init(pending: PendingCapture, store: RetoucheStore) {
+    /// `suggested`: the remark the review window shows, offered first; with `attach`, chosen.
+    init(pending: PendingCapture, store: RetoucheStore, suggested: RemarkItem? = nil, attach: Bool = false) {
         self.pending = pending
         self.store = store
         reloadProjects()
@@ -45,6 +59,51 @@ final class EditorModel {
         projectId = choice.projectId
         reason = choice.reason
         isCreatingProject = projects.isEmpty
+        if let suggested, attach, let project = projects.first(where: { $0.id == suggested.remark.projectId }) {
+            projectId = project.id
+            reason = .none
+            destination = .existingRemark
+        }
+        reloadRemarkChoices(preferring: suggested?.id)
+    }
+
+    /// The remarks of the project, for the capture to go to: those waiting for the user first,
+    /// then the ones in progress, then the closed ones; the latest first in each.
+    func reloadRemarkChoices(preferring preferred: String? = nil) {
+        guard let project else {
+            remarkChoices = []
+            remarkID = nil
+            return
+        }
+        let statuses = Set(RemarkStatus.allCases).subtracting([.discarded])
+        let rank: [RemarkStatus: Int] = [.readyForReview: 0, .needsInfo: 0, .inProgress: 1, .open: 1, .validated: 2]
+        remarkChoices = ((try? store.summaries(projectKey: project.key, statuses: statuses)) ?? [])
+            .sorted {
+                let (a, b) = ($0.item.remark, $1.item.remark)
+                return (rank[a.status] ?? 3, b.updatedAt) < (rank[b.status] ?? 3, a.updatedAt)
+            }
+        let ids = remarkChoices.map(\.id)
+        if let preferred, ids.contains(preferred) {
+            remarkID = preferred
+        } else if remarkID.map(ids.contains) != true {
+            remarkID = ids.first
+        }
+    }
+
+    /// The remark the capture goes to, when it goes to one.
+    var targetRemark: RemarkSummary? {
+        guard destination == .existingRemark else { return nil }
+        return remarkChoices.first { $0.id == remarkID }
+    }
+
+    /// What reopening means for the remark chosen: `nil` when its status has nothing to reopen.
+    var reopenLabel: String? {
+        guard let target = targetRemark else { return nil }
+        switch target.item.remark.status {
+        case .readyForReview, .validated: return "Reopen \(target.id)"
+        case .needsInfo: return "Send as the answer to \(target.id)"
+        default: return nil
+        }
     }
 
     var project: Project? {
@@ -65,6 +124,9 @@ final class EditorModel {
     /// What is missing before saving, as the user should read it; `nil` when the capture can be saved.
     var missing: String? {
         if projectId == nil { return "Choose a project." }
+        if destination == .existingRemark {
+            return targetRemark == nil ? "Choose the remark to add the capture to." : nil
+        }
         if canvas.items.isEmpty {
             return note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Write a note." : nil
         }
@@ -93,6 +155,10 @@ final class EditorModel {
 
     func save() {
         guard missing == nil, !isSaving, let project, let projectId = project.id else { return }
+        if let target = targetRemark {
+            attach(to: target, projectId: projectId)
+            return
+        }
         errorMessage = nil
         isSaving = true
         let pending = pending
@@ -130,6 +196,34 @@ final class EditorModel {
                 isSaving = false
                 errorMessage = error.localizedDescription
             }
+        }
+    }
+
+    /// Adds the capture to the remark, with what was drawn on it and the note as a comment.
+    private func attach(to target: RemarkSummary, projectId: Int64) {
+        errorMessage = nil
+        isSaving = true
+        let draft = CaptureDraft(
+            id: pending.id,
+            projectId: projectId,
+            context: pending.context,
+            windowWidth: Double(pending.pointSize.width),
+            windowHeight: Double(pending.pointSize.height),
+            scale: pending.scale,
+            imagePath: CaptureFiles.original(captureId: pending.id),
+            remarks: []
+        )
+        do {
+            let attached = try store.attachCapture(
+                draft, imageData: pending.pngData, to: target.id, shapes: canvas.items.map(\.shape),
+                message: note, reopen: reopen && reopenLabel != nil
+            )
+            UserDefaults.standard.set(projectId, forKey: Self.lastProjectKey)
+            isSaving = false
+            onFinish(SavedCapture(capture: attached.capture, remarks: [attached.item]))
+        } catch {
+            isSaving = false
+            errorMessage = error.localizedDescription
         }
     }
 

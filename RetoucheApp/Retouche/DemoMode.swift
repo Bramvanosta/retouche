@@ -8,6 +8,7 @@ import SwiftUI
 /// to look at them without Screen Recording. Set `RETOUCHE_DEMO_CAPTURE` to an image file (`RETOUCHE_DEMO_NO_CONTEXT=1`: as New Remark from Image opens it), and optionally
 /// `RETOUCHE_DEMO_SHAPES` to a JSON array of shapes (`[{"type":"pin","x":0.5,"y":0.5}]`) and
 /// `RETOUCHE_DEMO_OFFSCREEN=1` to keep the window off the screens and the app in the background.
+/// `RETOUCHE_DEMO_ATTACH=MA-1` opens it as if the review window showed that remark.
 /// `RETOUCHE_DEMO_MENU=1` prints the menu bar menu as it opens.
 /// Use it with `RETOUCHE_HOME`, so it does not touch your data.
 @MainActor
@@ -16,7 +17,8 @@ enum DemoMode {
     static func showReviewIfRequested(_ model: ReviewModel) {
         guard let id = ProcessInfo.processInfo.environment["RETOUCHE_DEMO_REVIEW"] else { return }
         let window = WindowPresenter.makeWindow(title: "Review", resizable: true, toolbar: true, content: ReviewView(model: model))
-        window.setContentSize(NSSize(width: 1280, height: 820))
+        let height = ProcessInfo.processInfo.environment["RETOUCHE_DEMO_HEIGHT"].flatMap(Double.init) ?? 820
+        window.setContentSize(NSSize(width: 1280, height: height))
         window.setFrameOrigin(NSPoint(x: -20000, y: 0))
         window.orderFrontRegardless()
         model.reveal(id)
@@ -74,7 +76,10 @@ enum DemoMode {
         }
         let offscreen = environment["RETOUCHE_DEMO_OFFSCREEN"] == "1"
         do {
-            editor.show(pending, store: try SharedStore.open(), shapes: shapes, activate: !offscreen)
+            let store = try SharedStore.open()
+            // `RETOUCHE_DEMO_ATTACH=MA-1`: as if the review window showed that remark.
+            let suggested = try environment["RETOUCHE_DEMO_ATTACH"].map { try store.detail(of: $0).item }
+            editor.show(pending, store: store, shapes: shapes, suggested: suggested, attach: suggested != nil, activate: !offscreen)
             if offscreen, let window = editor.window {
                 window.setFrameOrigin(NSPoint(x: -20000, y: 0))
                 print("Demo window \(window.windowNumber)")

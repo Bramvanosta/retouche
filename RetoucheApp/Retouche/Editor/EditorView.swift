@@ -18,7 +18,7 @@ struct EditorView: View {
             .padding(20)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(.background.secondary)
-            .navigationTitle("New Remark")
+            .navigationTitle(model.targetRemark.map { "Add to \($0.id)" } ?? "New Remark")
             .navigationSubtitle(contextLine)
             .toolbar { toolbar }
             .inspector(isPresented: $showsInspector) {
@@ -81,7 +81,7 @@ struct EditorView: View {
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(model.missing != nil || model.isSaving)
-                .help(model.missing ?? "Save the remarks (⌘↩)")
+                .help(model.missing ?? (model.targetRemark.map { "Add the capture to \($0.id) (⌘↩)" } ?? "Save the remarks (⌘↩)"))
         }
         ToolbarItem(placement: .primaryAction) {
             Button {
@@ -98,11 +98,13 @@ struct EditorView: View {
     private var inspector: some View {
         Form {
             projectSection
-            if !model.canvas.items.isEmpty {
+            destinationSection
+            if model.destination == .newRemarks, !model.canvas.items.isEmpty {
                 remarksSection
             }
             noteSection
         }
+        .onChange(of: model.projectId) { _, _ in model.reloadRemarkChoices() }
         .formStyle(.grouped)
         .safeAreaInset(edge: .bottom) { status }
     }
@@ -117,13 +119,50 @@ struct EditorView: View {
                     Text("\(project.name) · \(project.key)").tag(project.id)
                 }
             }
-            if let rule = model.ruleToRemember, let project = model.project {
+            if model.destination == .newRemarks, let rule = model.ruleToRemember, let project = model.project {
                 Toggle("Send \(rule.label) to \(project.key) next time", isOn: $model.rememberRule)
             }
             Button("New Project…") { model.isCreatingProject = true }
         } footer: {
             reasonLabel
         }
+    }
+
+    /// New remarks, or the capture added to a remark already there: to show a fix that still
+    /// does not work, without a new remark.
+    private var destinationSection: some View {
+        Section {
+            Picker("Add to", selection: $model.destination) {
+                Text("New Remarks").tag(EditorModel.Destination.newRemarks)
+                Text("Existing Remark").tag(EditorModel.Destination.existingRemark)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            if model.destination == .existingRemark {
+                if model.remarkChoices.isEmpty {
+                    Text("This project has no remark yet.").foregroundStyle(.secondary)
+                } else {
+                    Picker("Remark", selection: $model.remarkID) {
+                        ForEach(model.remarkChoices) { summary in
+                            Text("\(summary.id) · \(summary.item.remark.status.label) · \(Self.excerpt(summary.item.remark.note))")
+                                .tag(Optional(summary.id))
+                        }
+                    }
+                }
+                if let label = model.reopenLabel {
+                    Toggle(label, isOn: $model.reopen)
+                }
+            }
+        } footer: {
+            if model.destination == .existingRemark {
+                Text("The capture, with what you draw on it, joins the remark's history; the note below is your comment. Claude sees it with the remark.")
+            }
+        }
+    }
+
+    private static func excerpt(_ note: String) -> String {
+        let line = note.split(whereSeparator: \.isNewline).first.map(String.init) ?? note
+        return line.count > 40 ? line.prefix(39) + "…" : line
     }
 
     @ViewBuilder
@@ -181,12 +220,22 @@ struct EditorView: View {
         }
     }
 
+    private var noteTitle: String {
+        if model.destination == .existingRemark { return "Comment" }
+        return model.canvas.items.isEmpty ? "Note" : "Context"
+    }
+
+    private var notePrompt: String {
+        if model.destination == .existingRemark { return "Optional: what still does not work" }
+        return model.canvas.items.isEmpty ? "What should change in this window" : "Optional: what the remarks have in common"
+    }
+
     private var noteSection: some View {
         Section {
             TextField(
-                model.canvas.items.isEmpty ? "Note" : "Context",
+                noteTitle,
                 text: $model.note,
-                prompt: Text(model.canvas.items.isEmpty ? "What should change in this window" : "Optional: what the remarks have in common"),
+                prompt: Text(notePrompt),
                 axis: .vertical
             )
             .lineLimit(4...12)
@@ -194,9 +243,9 @@ struct EditorView: View {
             .labelsHidden()
             .focused($focus, equals: .note)
         } header: {
-            Text(model.canvas.items.isEmpty ? "Note" : "Context")
+            Text(noteTitle)
         } footer: {
-            if model.canvas.items.isEmpty {
+            if model.canvas.items.isEmpty, model.destination == .newRemarks {
                 Text("Or draw on the capture to point at what needs work.")
             }
         }

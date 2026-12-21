@@ -83,6 +83,11 @@ public struct CaptureDraft: Hashable, Sendable {
 public struct SavedCapture: Hashable, Sendable {
     public var capture: Capture
     public var remarks: [RemarkItem]
+
+    public init(capture: Capture, remarks: [RemarkItem]) {
+        self.capture = capture
+        self.remarks = remarks
+    }
 }
 
 /// A refused operation. The text is written to be read as is, by Claude or by the user.

@@ -19,7 +19,9 @@ For each remark, in this order:
 
 1. `set_status` to `in_progress`, then `get_remark`.
 2. Look at the close-up first, then the whole capture. `shape.px` gives the spot on the
-   capture, in pixels.
+   capture, in pixels. A remark the user reopened after checking a fix may come with captures
+   they attached (`attachment` in the history, after the remark's own images): read the history,
+   then look at the latest one, which shows what still does not work.
 3. Find the code: the texts visible on the capture, the route in the URL, the name of the screen.
 4. Fix it. Then check it when you can: tests, build, and for a web page a screenshot with
    Playwright.
