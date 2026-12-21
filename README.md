@@ -81,6 +81,8 @@ open RetoucheApp/build/Build/Products/Release/Retouche.app
 4. The project is the one its detection rules point to, else the last one used. Pick another or create one if needed; Retouche then offers to remember a rule (the URL's host, or the app), so the next capture goes there by itself.
 5. ⌘↩ saves, Esc cancels. The IDs of the new remarks show next to the menu bar icon for a moment.
 
+**From an image.** To review an app on a Mac without Retouche (an older macOS, say), take its screenshots there: ⇧⌘4, then Space, then click the window, with ⌥ held to leave the shadow out. Bring them over, and choose New Remark from Image in the menu bar: each image opens in the editor in turn, at the size of the screen it was taken on.
+
 For each remark with a shape, Retouche also writes what Claude reads first: the whole capture with this remark highlighted and the others faded (`focus-<n>.png`), and a close-up of the spot at full resolution (`crop-<n>.png`).
 
 ### Review

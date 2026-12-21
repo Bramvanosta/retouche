@@ -22,6 +22,8 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
 
     /// Called after a capture is saved.
     var onSave: (SavedCapture) -> Void = { _ in }
+    /// Called when the editor closes, saved or not.
+    var onClose: () -> Void = {}
 
     var isShown: Bool { panel != nil }
 
@@ -70,6 +72,7 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
             if let pid = pending.sourcePID {
                 NSRunningApplication(processIdentifier: pid)?.activate()
             }
+            self.onClose()
         }
 
         self.panel = panel

@@ -95,9 +95,9 @@ final class CaptureController {
         }
     }
 
-    static func showError(_ error: Error) {
+    static func showError(_ error: Error, title: String = "Retouche could not capture the window") {
         let alert = NSAlert()
-        alert.messageText = "Retouche could not capture the window"
+        alert.messageText = title
         alert.informativeText = error.localizedDescription
         NSApp.activate()
         alert.runModal()

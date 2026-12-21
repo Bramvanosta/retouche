@@ -14,6 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var waitingCount = 0
     private var flashText: String?
     private var waitingTimer: Timer?
+    /// Images chosen with New Remark from Image, opened in the editor one after the other.
+    private var imagesToOpen: [URL] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApplication.shared.mainMenu = MainMenu.make(settings: (self, #selector(openSettings)))
@@ -31,6 +33,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         capture.bringBack = { [editor] in editor.bringToFront() }
         editor.onSave = { [weak self] saved in
             self?.flash(saved.remarks.map(\.id).joined(separator: ", "))
+        }
+        editor.onClose = { [weak self] in
+            DispatchQueue.main.async { self?.openNextImage() }
         }
         KeyboardShortcuts.onKeyDown(for: .newRemark) { [weak self] in
             self?.capture.start()
@@ -150,6 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let newRemark = menuItem("New Remark", action: #selector(newRemark), image: "camera.viewfinder")
         newRemark.setShortcut(for: .newRemark)
         menu.addItem(newRemark)
+        menu.addItem(menuItem("New Remark from Image…", action: #selector(newRemarkFromImage), image: "photo"))
         menu.addItem(menuItem("Review…", action: #selector(openReview), key: "r", image: "tray.full"))
         menu.addItem(.separator())
         menu.addItem(menuItem("Settings…", action: #selector(openSettings), key: ",", image: "gearshape"))
@@ -174,6 +180,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func newRemark() {
         // The menu closes first, so the app in front is the one the user was looking at.
         DispatchQueue.main.async { [capture] in capture.start() }
+    }
+
+    @objc private func newRemarkFromImage() {
+        let panel = NSOpenPanel()
+        panel.title = "New Remark from Image"
+        panel.message = "Choose screenshots: each one opens in the editor, one after the other."
+        panel.prompt = "Open"
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = true
+        NSApp.activate()
+        guard panel.runModal() == .OK else { return }
+        imagesToOpen += panel.urls
+        openNextImage()
+    }
+
+    private func openNextImage() {
+        guard !editor.isShown, !imagesToOpen.isEmpty else { return }
+        let url = imagesToOpen.removeFirst()
+        do {
+            showEditor(try ImageImport.pending(from: url))
+        } catch {
+            CaptureController.showError(error, title: "Retouche could not open the image")
+            openNextImage()
+        }
     }
 
     @objc private func openReview() {
