@@ -151,6 +151,7 @@ struct EditorView: View {
                         .accessibilityLabel("Remark \(index + 1)")
                     TextField("Remark \(index + 1)", text: $item.note, prompt: Text("What should change here"), axis: .vertical)
                         .lineLimit(1...6)
+                        .returnInsertsNewline()
                         .labelsHidden()
                         .focused($focus, equals: .remark(item.id))
                     Button {
@@ -189,6 +190,7 @@ struct EditorView: View {
                 axis: .vertical
             )
             .lineLimit(4...12)
+            .returnInsertsNewline()
             .labelsHidden()
             .focused($focus, equals: .note)
         } header: {

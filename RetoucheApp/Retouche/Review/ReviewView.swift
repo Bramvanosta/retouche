@@ -274,6 +274,7 @@ private struct RemarkDetailView: View {
             }
             TextField(placeholder, text: $message, axis: .vertical)
                 .lineLimit(2...5)
+                .returnInsertsNewline()
                 .textFieldStyle(.roundedBorder)
             HStack {
                 Button("Comment") {
