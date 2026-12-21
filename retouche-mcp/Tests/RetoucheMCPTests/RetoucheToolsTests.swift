@@ -108,6 +108,28 @@ struct RetoucheToolsTests {
         #expect(output["more"] == nil)
     }
 
+    @Test("Nature, category and priority reach Claude, and high priorities come first")
+    func triage() throws {
+        try capture([
+            RemarkDraft(shape: .pin(x: 0.1, y: 0.1), note: "Later", triage: RemarkTriage(priority: .low)),
+            RemarkDraft(shape: .pin(x: 0.2, y: 0.2), note: "Plain"),
+            RemarkDraft(
+                shape: .pin(x: 0.3, y: 0.3), note: "Heavy header",
+                triage: RemarkTriage(nature: .impression, category: .visual, priority: .high)
+            ),
+        ])
+        let remarks = try #require(try json(tools.call("list_remarks", [:]))["remarks"] as? [[String: Any]])
+        #expect(remarks.map { $0["id"] as? String } == ["MA-3", "MA-2", "MA-1"])
+        #expect(remarks[0]["nature"] as? String == "impression" && remarks[0]["priority"] as? String == "high")
+        #expect(remarks[1]["nature"] == nil && remarks[1]["priority"] == nil)
+
+        try store.setTriage(of: "MA-3", to: RemarkTriage(nature: .bug))
+        let remark = try json(tools.call("get_remark", ["id": "MA-3"]))
+        #expect(remark["nature"] as? String == "bug" && remark["category"] == nil)
+        let history = try #require(remark["history"] as? [[String: Any]])
+        #expect(history.map { $0["nature"] as? String } == ["impression", "bug"])
+    }
+
     @Test("list_remarks: statuses, other project, limit")
     func listRemarksOptions() throws {
         try capture((1...4).map { RemarkDraft(shape: .pin(x: 0.1, y: 0.1), note: "Remark \($0)") })

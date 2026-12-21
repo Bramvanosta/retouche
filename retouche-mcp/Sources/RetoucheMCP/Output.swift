@@ -39,13 +39,16 @@ struct RemarkListOutput: Encodable {
     struct Entry: Encodable {
         var id: String
         var status: String
+        var nature: String?
+        var category: String?
+        var priority: String?
         var note: String
         var where_: String?
         var createdAt: String
         var comments: Int
 
         enum CodingKeys: String, CodingKey {
-            case id, status, note, createdAt, comments
+            case id, status, nature, category, priority, note, createdAt, comments
             case where_ = "where"
         }
     }
@@ -99,6 +102,10 @@ struct RemarkOutput: Encodable {
         var notApplied: Bool?
         /// An attachment's image, also among `images`.
         var image: String?
+        /// How the user sorted the remark from then on.
+        var nature: String?
+        var category: String?
+        var priority: String?
     }
 
     struct Image: Encodable {
@@ -111,6 +118,10 @@ struct RemarkOutput: Encodable {
 
     var id: String
     var status: String
+    /// `bug` or `impression`.
+    var nature: String?
+    var category: String?
+    var priority: String?
     var note: String
     var captureNote: String?
     var context: Context

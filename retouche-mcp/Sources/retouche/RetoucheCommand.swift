@@ -137,6 +137,15 @@ struct AddCommand: ParsableCommand {
     @Option(help: "Pixels per point. Default: read from the image, else 1.")
     var scale: Double?
 
+    @Option(help: "bug, to be fixed, or impression, for which Claude proposes options first.")
+    var nature: RemarkNature?
+
+    @Option(help: "What it is about.")
+    var category: RemarkCategory?
+
+    @Option(help: "How urgent it is: Claude takes high ones first.")
+    var priority: RemarkPriority?
+
     func run() throws {
         let store = try RetoucheStore.openDefault()
         let imageURL = URL(fileURLWithPath: image)
@@ -161,7 +170,8 @@ struct AddCommand: ParsableCommand {
                 scale: scale,
                 generalNote: note,
                 imagePath: CaptureFiles.original(captureId: captureId),
-                remarks: []
+                remarks: [],
+                triage: RemarkTriage(nature: nature, category: category, priority: priority)
             ),
             imageData: data
         )
@@ -238,6 +248,7 @@ struct ShowCommand: ParsableCommand {
         let remark = detail.item.remark
         let capture = detail.capture
         print("\(detail.item.id)  \(remark.status.label) (\(remark.status.rawValue))")
+        if !remark.sorting.labels.isEmpty { print(remark.sorting.labels.joined(separator: " · ")) }
         print()
         print(remark.note)
         if let generalNote = capture.generalNote, generalNote != remark.note {
@@ -257,6 +268,8 @@ struct ShowCommand: ParsableCommand {
             case .comment: line += "  commented"
             case .renumbered: line += "  renumbered, formerly \(event.body ?? "?")"
             case .attachment: line += "  attached a capture"
+            case .triage:
+                line += "  sorted: \(event.triage.map { $0.labels.isEmpty ? "nothing set" : $0.labels.joined(separator: " · ") } ?? "?")"
             case .statusChange:
                 line += "  \(event.fromStatus?.rawValue ?? "?") → \(event.toStatus?.rawValue ?? "?")"
             }
@@ -362,3 +375,7 @@ extension String {
         count >= width ? self : self + String(repeating: " ", count: width - count)
     }
 }
+
+extension RemarkNature: ExpressibleByArgument {}
+extension RemarkCategory: ExpressibleByArgument {}
+extension RemarkPriority: ExpressibleByArgument {}

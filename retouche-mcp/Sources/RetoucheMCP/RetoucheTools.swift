@@ -74,7 +74,12 @@ public struct RetoucheTools: Sendable {
     func listRemarks(_ arguments: Arguments) throws -> CallTool.Result {
         let resolved = try store.resolveProject(explicit: arguments.string("project"), directory: workingDirectory)
         let statuses = try arguments.statuses("status") ?? [.open, .inProgress]
-        let summaries = try store.summaries(projectKey: resolved.project.key, statuses: statuses)
+        // The most urgent first, then the oldest.
+        let summaries = try store.summaries(projectKey: resolved.project.key, statuses: statuses).enumerated()
+            .sorted { a, b in
+                (a.element.item.remark.priorityRank, a.offset) < (b.element.item.remark.priorityRank, b.offset)
+            }
+            .map(\.element)
         let shown = summaries.prefix(listLimit)
         let output = RemarkListOutput(
             project: resolved.project.key,
@@ -84,6 +89,9 @@ public struct RetoucheTools: Sendable {
                 RemarkListOutput.Entry(
                     id: summary.id,
                     status: summary.item.remark.status.rawValue,
+                    nature: summary.item.remark.triage?.nature?.rawValue,
+                    category: summary.item.remark.triage?.category?.rawValue,
+                    priority: summary.item.remark.triage?.priority?.rawValue,
                     note: Self.excerpt(summary.item.remark.note),
                     where_: summary.capture.url ?? summary.capture.appName,
                     createdAt: format(summary.item.remark.createdAt),
@@ -120,6 +128,9 @@ public struct RetoucheTools: Sendable {
         let output = RemarkOutput(
             id: detail.item.id,
             status: remark.status.rawValue,
+            nature: remark.triage?.nature?.rawValue,
+            category: remark.triage?.category?.rawValue,
+            priority: remark.triage?.priority?.rawValue,
             note: remark.note,
             captureNote: capture.generalNote,
             context: .init(
@@ -263,7 +274,10 @@ public struct RetoucheTools: Sendable {
             text: event.body,
             files: event.files,
             commit: event.commitSha,
-            notApplied: event.overridden ? true : nil
+            notApplied: event.overridden ? true : nil,
+            nature: event.triage?.nature?.rawValue,
+            category: event.triage?.category?.rawValue,
+            priority: event.triage?.priority?.rawValue
         )
     }
 
@@ -287,6 +301,10 @@ public struct RetoucheTools: Sendable {
         }
         return String(describing: error)
     }
+}
+
+extension Remark {
+    var priorityRank: Int { (triage?.priority ?? .normal).rank }
 }
 
 // MARK: - Arguments

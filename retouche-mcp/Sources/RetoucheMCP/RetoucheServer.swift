@@ -12,8 +12,10 @@ public enum RetoucheServer {
         and websites, grouped by project. Each remark has an ID such as MA-12 and a status. \
         To work on a remark: set_status in_progress, get_remark, look at the images, find and fix \
         the code, check the fix, then set_status ready_for_review with what changed and how to \
-        check it. Ask with needs_info rather than guess. Only the user validates or discards a \
-        remark, after checking it.
+        check it. Ask with needs_info rather than guess. A remark whose nature is impression is a \
+        matter of taste: unless its note says what to do, propose two or three options with \
+        needs_info before changing the code. Only the user validates or discards a remark, after \
+        checking it.
         """
 
     /// The definitions that `tools/list` returns, in this order.
@@ -30,8 +32,9 @@ public enum RetoucheServer {
         Tool(
             name: "list_remarks",
             description: """
-                List the remarks of a project, oldest first: ID, status, the start of the note, where \
-                it was captured (URL or app), date and number of comments. Without project, the \
+                List the remarks of a project, the high priority ones first, then the oldest: ID, \
+                status, nature (bug or impression), category and priority when the user set them, the \
+                start of the note, where it was captured (URL or app), date and number of comments. Without project, the \
                 project is the one of the working directory: a .retouche.json file, or the \
                 repository path saved in Retouche. Without status, lists open and in_progress remarks.
                 """,
@@ -64,8 +67,10 @@ public enum RetoucheServer {
                 the remark is about; then the whole capture, for context. Use the visible texts, the \
                 URL route and the screen's name to find the code. Captures the user attached later \
                 (attachment events, often when reopening a fix) come after the remark's own images: the \
-                latest shows what still does not work. If the remark is unclear or a matter \
-                of taste without a clear direction, ask with set_status needs_info rather than guess.
+                latest shows what still does not work. nature says what the user expects: a bug is to \
+                be fixed; an impression is a matter of taste, so unless the note says what to do, \
+                propose two or three options with set_status needs_info before changing the code. If \
+                the remark is unclear, ask the same way rather than guess.
                 """,
             inputSchema: [
                 "type": "object",

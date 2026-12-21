@@ -10,7 +10,8 @@ allowed-tools: mcp__plugin_retouche_retouche__list_projects, mcp__plugin_retouch
 Remark asked for: $ARGUMENTS
 
 With a remark ID such as MA-12 above, work on that remark only. Without one, work on every
-open remark of this project: call `list_remarks`, then take the remarks one by one, oldest first.
+open remark of this project: call `list_remarks`, then take the remarks one by one, in its order:
+high priorities first, then the oldest.
 
 If `list_remarks` finds no project for this repository, tell the user to add a `.retouche.json`
 file at the root of the repository, such as `{"project": "MA"}`, and stop.
@@ -29,6 +30,9 @@ For each remark, in this order:
    - `message` in two parts: what changed, then how to check it;
    - `files`: the files you changed;
    - `commit`, if you committed the fix.
+
+If its `nature` is `impression`, something feels off to the user rather than broken: unless the
+note says what to do, change nothing yet and propose options, as below. A `bug` is to be fixed.
 
 If the remark is ambiguous, or a matter of taste without a clear direction, do not guess:
 `set_status` to `needs_info` with one precise question and two or three options, then go on with
