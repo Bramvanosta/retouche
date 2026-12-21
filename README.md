@@ -81,6 +81,8 @@ open RetoucheApp/build/Build/Products/Release/Retouche.app
 4. The project is the one its detection rules point to, else the last one used. Pick another or create one if needed; Retouche then offers to remember a rule (the URL's host, or the app), so the next capture goes there by itself.
 5. ⌘↩ saves, Esc cancels. The IDs of the new remarks show next to the menu bar icon for a moment.
 
+**Sorting.** A remark can say whether it is a bug or an impression, what it is about (layout, visual, text, interaction, performance, accessibility) and how urgent it is; none of it is required, and all of it can change later in the review window. Claude takes high priorities first, fixes a bug, and proposes options before changing anything for an impression.
+
 **Adding to a remark.** Checking a fix that still does not work: capture the window, and in the editor choose Existing Remark. The capture, with what you draw on it, and your comment join that remark's history, and Reopen sends it back to Claude in the same step (for a question, it is your answer). While the review window shows a remark waiting for you, the editor picks it by default.
 
 **From an image.** To review an app on a Mac without Retouche (an older macOS, say), take its screenshots there: ⇧⌘4, then Space, then click the window, with ⌥ held to leave the shadow out. Bring them over, and choose New Remark from Image in the menu bar: each image opens in the editor in turn, at the size of the screen it was taken on.

@@ -112,6 +112,12 @@ private struct RemarkRow: View {
             HStack {
                 Text(summary.id).font(.system(.body, design: .monospaced)).fontWeight(.semibold)
                 StatusBadge(status: summary.item.remark.status)
+                if summary.item.remark.sorting.priority == .high {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .foregroundStyle(.red)
+                        .help("High priority")
+                        .accessibilityLabel("High priority")
+                }
                 Spacer()
                 if summary.commentCount > 0 {
                     Label("\(summary.commentCount)", systemImage: "text.bubble")
@@ -216,6 +222,7 @@ private struct RemarkDetailView: View {
                 .textSelection(.enabled)
             StatusBadge(status: remark.status)
             Spacer()
+            TriageMenu(triage: Binding(get: { remark.sorting }, set: { model.sort($0) }))
         }
     }
 
@@ -425,6 +432,9 @@ private struct EventRow: View {
             return "Renumbered: it was \(event.body ?? "another number"), which another Mac had given first"
         case .attachment:
             return "\(who) attached a capture"
+        case .triage:
+            let labels = event.triage?.labels ?? []
+            return labels.isEmpty ? "\(who) cleared how it is sorted" : "\(who) sorted it: \(labels.joined(separator: " · "))"
         case .statusChange:
             guard let to = event.toStatus else { return who }
             switch (event.author, to) {

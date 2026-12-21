@@ -23,6 +23,8 @@ final class EditorModel {
     var tool: AnnotationTool = .rect
     /// The note on the whole window, or the context of the remarks when there are shapes.
     var note = ""
+    /// How the remark on the whole window is sorted, when there is no shape.
+    var noteTriage = RemarkTriage()
     /// The remark whose note should take the focus: the one just drawn.
     var focusRequest: UUID?
 
@@ -172,7 +174,8 @@ final class EditorModel {
             scale: pending.scale,
             generalNote: note,
             imagePath: CaptureFiles.original(captureId: pending.id),
-            remarks: items.map { RemarkDraft(shape: $0.shape, note: $0.note) }
+            remarks: items.map { RemarkDraft(shape: $0.shape, note: $0.note, triage: $0.triage) },
+            triage: noteTriage
         )
 
         Task {

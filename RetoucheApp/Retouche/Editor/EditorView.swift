@@ -188,11 +188,14 @@ struct EditorView: View {
                         .background(Circle().fill(ShapeDrawing.accent))
                         .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
                         .accessibilityLabel("Remark \(index + 1)")
-                    TextField("Remark \(index + 1)", text: $item.note, prompt: Text("What should change here"), axis: .vertical)
-                        .lineLimit(1...6)
-                        .returnInsertsNewline()
-                        .labelsHidden()
-                        .focused($focus, equals: .remark(item.id))
+                    VStack(alignment: .leading, spacing: 6) {
+                        TextField("Remark \(index + 1)", text: $item.note, prompt: Text("What should change here"), axis: .vertical)
+                            .lineLimit(1...6)
+                            .returnInsertsNewline()
+                            .labelsHidden()
+                            .focused($focus, equals: .remark(item.id))
+                        TriageMenu(triage: $item.triage)
+                    }
                     Button {
                         model.remove(item.id)
                     } label: {
@@ -242,6 +245,9 @@ struct EditorView: View {
             .returnInsertsNewline()
             .labelsHidden()
             .focused($focus, equals: .note)
+            if model.canvas.items.isEmpty, model.destination == .newRemarks {
+                TriageMenu(triage: $model.noteTriage)
+            }
         } header: {
             Text(noteTitle)
         } footer: {

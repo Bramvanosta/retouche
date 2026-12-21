@@ -104,6 +104,11 @@ final class ReviewModel {
         run { try $0.addComment(to: id, by: .user, message: message) }
     }
 
+    func sort(_ triage: RemarkTriage) {
+        guard let id = shown?.detail.item.id else { return }
+        run { try $0.setTriage(of: id, to: triage) }
+    }
+
     func openImage() {
         guard let detail = shown?.detail else { return }
         NSWorkspace.shared.open(Self.url(of: detail.capture.imagePath))
