@@ -141,6 +141,9 @@ public struct RetoucheTools: Sendable {
                 window: "\(capture.windowWidth.compact)×\(capture.windowHeight.compact) pt, scale \(capture.scale.compact)"
             ),
             shape: remark.shape.pixels(width: capture.pixelWidth, height: capture.pixelHeight).output,
+            hiddenAreas: capture.hiddenAreas?.map {
+                $0.pixels(width: capture.pixelWidth, height: capture.pixelHeight).output
+            },
             history: detail.events.map { event in
                 var output = self.event(event)
                 output.image = event.captureId.flatMap(attachmentFile)?.path

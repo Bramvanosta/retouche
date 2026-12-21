@@ -144,6 +144,13 @@ enum Schema {
             }
         }
 
+        // The areas of a capture hidden before it was saved, to tell Claude they are no bug.
+        migrator.registerMigration("v6-hidden-areas") { db in
+            try db.alter(table: "capture") { t in
+                t.add(column: "hidden_areas", .text)
+            }
+        }
+
         return migrator
     }
 }

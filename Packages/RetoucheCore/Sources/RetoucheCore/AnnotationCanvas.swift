@@ -5,6 +5,8 @@ public enum AnnotationTool: String, CaseIterable, Hashable, Sendable {
     case rect
     case arrow
     case pin
+    /// Hides an area of the capture. It makes no remark.
+    case hide
 }
 
 /// A remark being written in the editor: its shape, its note and how it is sorted. Its number is its place in the list.
@@ -38,6 +40,8 @@ public struct AnnotationCanvas: Hashable, Sendable {
     }
 
     public var items: [DraftAnnotation] = []
+    /// The areas to hide: selected, moved and resized as the remarks are, without a number or a note.
+    public var hidden: [DraftAnnotation] = []
     public var selectedID: UUID?
     public private(set) var drag: Drag?
 
@@ -54,6 +58,16 @@ public struct AnnotationCanvas: Hashable, Sendable {
         items.firstIndex { $0.id == selectedID }
     }
 
+    private var selectedShape: Shape? {
+        (items + hidden).first { $0.id == selectedID }?.shape
+    }
+
+    /// Whether the drag in progress draws an area to hide.
+    public var isHiding: Bool {
+        if case .drawing(.hide, _, _) = drag { return true }
+        return false
+    }
+
     /// The shape being drawn, while the drag is long enough to make one.
     public func preview(width: Double, height: Double) -> Shape? {
         guard case let .drawing(tool, start, current) = drag else { return nil }
@@ -62,8 +76,8 @@ public struct AnnotationCanvas: Hashable, Sendable {
 
     /// The handles of the selected shape, where they are drawn.
     public func handles(width: Double, height: Double) -> [(handle: ShapeHandle, point: Point2D)] {
-        guard let index = selectedIndex else { return [] }
-        switch items[index].shape {
+        guard let shape = selectedShape else { return [] }
+        switch shape {
         case let .rect(x, y, w, h):
             return [
                 (.topLeft, Point2D(x: x * width, y: y * height)),
@@ -83,18 +97,19 @@ public struct AnnotationCanvas: Hashable, Sendable {
 
     /// The shape under `point`, the last drawn first.
     public func hit(_ point: Point2D, width: Double, height: Double) -> UUID? {
-        items.last { item in
+        // Remarks are drawn above the hidden areas.
+        (hidden + items).last { item in
             item.shape.layout(width: width, height: height).distance(to: point) <= Self.tolerance
         }?.id
     }
 
     public mutating func mouseDown(at point: Point2D, width: Double, height: Double, tool: AnnotationTool) {
         let point = Self.clamp(point, width: width, height: height)
-        if let index = selectedIndex,
+        if let selectedID, let shape = selectedShape,
            let handle = handles(width: width, height: height)
             .first(where: { $0.point.distance(to: point) <= Self.tolerance + 2 })?.handle {
-            drag = .resizing(items[index].id, handle, original: items[index].shape)
-        } else if let id = hit(point, width: width, height: height), let item = items.first(where: { $0.id == id }) {
+            drag = .resizing(selectedID, handle, original: shape)
+        } else if let id = hit(point, width: width, height: height), let item = (items + hidden).first(where: { $0.id == id }) {
             selectedID = id
             drag = .moving(id, start: point, original: item.shape)
         } else {
@@ -128,23 +143,30 @@ public struct AnnotationCanvas: Hashable, Sendable {
               let shape = Self.shape(tool, from: start, to: current, width: width, height: height)
         else { return nil }
         let item = DraftAnnotation(shape: shape)
-        items.append(item)
         selectedID = item.id
+        if tool == .hide {
+            hidden.append(item)
+            return nil
+        }
+        items.append(item)
         return item.id
     }
 
-    /// Removes the selected remark: the ones after it take the numbers down by one.
+    /// Removes the selected remark, the ones after it taking the numbers down by one, or hidden area.
     public mutating func removeSelected() {
-        guard let index = selectedIndex else { return }
-        items.remove(at: index)
+        items.removeAll { $0.id == selectedID }
+        hidden.removeAll { $0.id == selectedID }
         selectedID = nil
     }
 
     // MARK: - Internals
 
     private mutating func update(_ id: UUID, _ change: (Shape) -> Shape) {
-        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
-        items[index].shape = change(items[index].shape)
+        if let index = items.firstIndex(where: { $0.id == id }) {
+            items[index].shape = change(items[index].shape)
+        } else if let index = hidden.firstIndex(where: { $0.id == id }) {
+            hidden[index].shape = change(hidden[index].shape)
+        }
     }
 
     static func clamp(_ point: Point2D, width: Double, height: Double) -> Point2D {
@@ -154,7 +176,7 @@ public struct AnnotationCanvas: Hashable, Sendable {
     static func shape(_ tool: AnnotationTool, from start: Point2D, to end: Point2D, width: Double, height: Double) -> Shape? {
         guard width > 0, height > 0 else { return nil }
         switch tool {
-        case .rect:
+        case .rect, .hide:
             let rect = Rect2D(
                 x: min(start.x, end.x), y: min(start.y, end.y),
                 width: abs(end.x - start.x), height: abs(end.y - start.y)

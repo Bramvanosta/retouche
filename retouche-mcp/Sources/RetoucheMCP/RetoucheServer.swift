@@ -70,7 +70,8 @@ public enum RetoucheServer {
                 latest shows what still does not work. nature says what the user expects: a bug is to \
                 be fixed; an impression is a matter of taste, so unless the note says what to do, \
                 propose two or three options with set_status needs_info before changing the code. If \
-                the remark is unclear, ask the same way rather than guess.
+                the remark is unclear, ask the same way rather than guess. A mosaic on an image covers \
+                private data the user hid (hidden_areas): it is not part of the interface, nor a bug.
                 """,
             inputSchema: [
                 "type": "object",

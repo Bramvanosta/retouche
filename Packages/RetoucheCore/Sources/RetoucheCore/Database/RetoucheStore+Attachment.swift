@@ -39,13 +39,14 @@ extension RetoucheStore {
             attached = try writer.write { db in
                 var (remark, project) = try Self.fetch(db, remarkID)
                 guard let projectId = project.id else { throw StoreError.projectNotFound(project.key) }
-                let capture = Capture(
+                var capture = Capture(
                     id: draft.id, projectId: projectId, createdAt: draft.createdAt,
                     appName: draft.context.appName, bundleId: draft.context.bundleId,
                     windowTitle: draft.context.windowTitle, url: draft.context.url,
                     windowWidth: draft.windowWidth, windowHeight: draft.windowHeight, scale: draft.scale,
                     generalNote: nil, imagePath: draft.imagePath
                 )
+                capture.hiddenAreas = draft.hiddenAreas.isEmpty ? nil : draft.hiddenAreas
                 try capture.insert(db)
 
                 var event = RemarkEvent(

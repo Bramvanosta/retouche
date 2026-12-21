@@ -126,6 +126,8 @@ struct RemarkOutput: Encodable {
     var captureNote: String?
     var context: Context
     var shape: ShapeOutput
+    /// Covered by the user before saving, for privacy.
+    var hiddenAreas: [ShapeOutput]?
     var history: [Event]
     var images: [Image]
 }

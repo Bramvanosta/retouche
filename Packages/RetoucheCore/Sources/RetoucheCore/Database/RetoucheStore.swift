@@ -56,6 +56,8 @@ public struct CaptureDraft: Hashable, Sendable {
     public var remarks: [RemarkDraft]
     /// How the remark on the whole window is sorted, when the general note makes one.
     public var triage: RemarkTriage
+    /// The areas already hidden on the image.
+    public var hiddenAreas: [Shape]
     public var createdAt: Date
 
     public init(
@@ -69,6 +71,7 @@ public struct CaptureDraft: Hashable, Sendable {
         imagePath: String,
         remarks: [RemarkDraft],
         triage: RemarkTriage = RemarkTriage(),
+        hiddenAreas: [Shape] = [],
         createdAt: Date = Date()
     ) {
         self.id = id
@@ -81,6 +84,7 @@ public struct CaptureDraft: Hashable, Sendable {
         self.imagePath = imagePath
         self.remarks = remarks
         self.triage = triage
+        self.hiddenAreas = hiddenAreas
         self.createdAt = createdAt
     }
 }
@@ -308,7 +312,7 @@ public final class RetoucheStore: Sendable {
             guard var project = try Project.fetchOne(db, id: draft.projectId), let projectId = project.id else {
                 throw StoreError.projectNotFound("\(draft.projectId)")
             }
-            let capture = Capture(
+            var capture = Capture(
                 id: draft.id,
                 projectId: projectId,
                 createdAt: draft.createdAt,
@@ -322,6 +326,7 @@ public final class RetoucheStore: Sendable {
                 generalNote: generalNote,
                 imagePath: draft.imagePath
             )
+            capture.hiddenAreas = draft.hiddenAreas.isEmpty ? nil : draft.hiddenAreas
             try capture.insert(db)
             var changes: [SyncRecordID] = [.capture(capture.id)]
 

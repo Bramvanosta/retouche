@@ -37,6 +37,8 @@ public struct Capture: Codable, Hashable, Sendable, Identifiable {
     public var generalNote: String?
     /// Path of the original image, relative to the data folder (`captures/<id>/original.png`).
     public var imagePath: String
+    /// The areas the user hid before saving, as rectangles: the image never held them.
+    public var hiddenAreas: [Shape]? = nil
 
     public var context: CaptureContext {
         CaptureContext(appName: appName, bundleId: bundleId, windowTitle: windowTitle, url: url)

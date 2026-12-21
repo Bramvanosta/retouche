@@ -308,6 +308,7 @@ extension RetoucheStore {
             fields["windowHeight"] = .double(capture.windowHeight)
             fields["scale"] = .double(capture.scale)
             set("generalNote", capture.generalNote)
+            if let areas = capture.hiddenAreas { fields["hiddenAreas"] = .string(try json(areas)) }
 
         case .remark:
             guard let remark = try Remark.filter(Column("uuid") == id.id).fetchOne(db),
@@ -429,7 +430,7 @@ extension RetoucheStore {
         if try isFromDeletedProject(db, record, key: key, createdAt: createdAt, result: &result) { return true }
         guard let project = try Project.filter(Column("key") == key.uppercased()).fetchOne(db),
               let projectId = project.id else { return false }
-        let capture = Capture(
+        var capture = Capture(
             id: id, projectId: projectId, createdAt: createdAt,
             appName: record.string("appName"), bundleId: record.string("bundleId"),
             windowTitle: record.string("windowTitle"), url: record.string("url"),
@@ -437,6 +438,7 @@ extension RetoucheStore {
             generalNote: record.string("generalNote"),
             imagePath: CaptureFiles.original(captureId: id)
         )
+        capture.hiddenAreas = decodeJSON([Shape].self, record.string("hiddenAreas"))
         try capture.insert(db)
         result.changed = true
         return true
