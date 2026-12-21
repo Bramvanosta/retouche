@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSApplication.shared.registerForRemoteNotifications()
             Task { await SyncController.shared.start() }
         }
+        WindowRecorder.shared.start()
         updateWaitingCount()
         waitingTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateWaitingCount() }
@@ -54,6 +55,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DemoMode.showIfRequested(in: editor)
         DemoMode.showReviewIfRequested(review)
         DemoMode.showSettingsIfRequested()
+        DemoMode.showPermissionsIfRequested()
+        DemoMode.recordIfRequested()
         DemoMode.showArchiveIfRequested()
         if ProcessInfo.processInfo.environment["RETOUCHE_DEMO_MENU"] == "1", let menu = statusItem.menu {
             // Prints the menu bar menu as it opens, waiting remarks included.

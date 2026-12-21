@@ -15,6 +15,8 @@ struct PendingCapture: @unchecked Sendable {
     let sourcePID: pid_t?
     /// When the user pressed the shortcut, to measure the time to save.
     let startedAt: ContinuousClock.Instant
+    /// The seconds before, when the recorder is on.
+    var clip: RecordedClip? = nil
 }
 
 /// From the shortcut to a capture: picks the window, captures it and reads its context.
@@ -64,6 +66,7 @@ final class CaptureController {
         }
 
         isCapturing = true
+        let clip = WindowRecorder.shared.clip(ofWindow: target.id, before: Date())
         let appName = app?.localizedName ?? target.ownerName
         let bundleId = app?.bundleIdentifier
         Task {
@@ -87,7 +90,8 @@ final class CaptureController {
                     pointSize: shot.pointSize,
                     scale: shot.scale,
                     sourcePID: app?.processIdentifier,
-                    startedAt: startedAt
+                    startedAt: startedAt,
+                    clip: clip
                 ))
             } catch {
                 Self.showError(error)

@@ -85,6 +85,8 @@ open RetoucheApp/build/Build/Products/Release/Retouche.app
 
 **Sorting.** A remark can say whether it is a bug or an impression, what it is about (layout, visual, text, interaction, performance, accessibility) and how urgent it is; none of it is required, and all of it can change later in the review window. Claude takes high priorities first, fixes a bug, and proposes options before changing anything for an impression.
 
+**What happened before.** Turn on Keep the last 30 seconds in Settings, and a remark can show what led to it: a clip of the window for you, its key moments as images for Claude, and the steps (*Clicked “Save” (button)*, *Typed text*, *Pressed ⌘S*). The recording stays in memory, is forgotten when you change windows, and leaves out password managers; what you type is never recorded. Naming what you click and the keys you press takes the Accessibility permission; without it, clicks give their position. Hiding an area of the capture leaves the clip out, since it would show what you hid.
+
 **Before and after.** On a remark to review, Compare with Now captures the same window again, even in another Space, and shows it next to the capture. Validate or Reopen keeps it in the remark's history. Areas hidden on the capture are hidden on the new one too.
 
 **Checklists.** `/retouche:checklist` in Claude Code reads a diff (a commit, a branch, or the work in progress) and writes what to check by hand. It shows up in the review window: each item passes, fails or is skipped, and after a failure the next capture becomes its remark.

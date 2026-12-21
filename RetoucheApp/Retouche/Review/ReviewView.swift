@@ -221,6 +221,9 @@ private struct RemarkDetailView: View {
                             Text(generalNote).textSelection(.enabled)
                         }
                     }
+                    if ClipView.exists(for: detail.capture) {
+                        ClipView(capture: detail.capture)
+                    }
                     contextGrid
                     history
                 }

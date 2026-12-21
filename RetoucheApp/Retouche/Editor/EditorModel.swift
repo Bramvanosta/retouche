@@ -26,6 +26,12 @@ final class EditorModel {
     var note = ""
     /// How the remark on the whole window is sorted, when there is no shape.
     var noteTriage = RemarkTriage()
+    /// Save the seconds before the capture with it.
+    var includesClip = true
+    /// What the user did in them, without the steps they removed.
+    var steps: [ReproStep]
+    /// The clip is not covered by the areas hidden on the capture: it would give them away.
+    var savesClip: Bool { pending.clip != nil && includesClip && canvas.hidden.isEmpty }
     /// The remark whose note should take the focus: the one just drawn.
     var focusRequest: UUID?
 
@@ -56,6 +62,7 @@ final class EditorModel {
     init(pending: PendingCapture, store: RetoucheStore, suggested: RemarkItem? = nil, attach: Bool = false) {
         self.pending = pending
         self.store = store
+        steps = pending.clip?.steps ?? []
         reloadProjects()
         let lastUsed = UserDefaults.standard.object(forKey: Self.lastProjectKey) as? Int64
         let choice = ProjectChoice.initial(for: pending.context, projects: projects, lastUsedProjectId: lastUsed)
@@ -178,8 +185,10 @@ final class EditorModel {
             imagePath: CaptureFiles.original(captureId: pending.id),
             remarks: items.map { RemarkDraft(shape: $0.shape, note: $0.note, triage: $0.triage) },
             triage: noteTriage,
-            hiddenAreas: hidden
+            hiddenAreas: hidden,
+            steps: savesClip ? steps : []
         )
+        let clip = savesClip ? pending.clip : nil
 
         Task {
             do {
@@ -190,12 +199,13 @@ final class EditorModel {
                         captureId: pending.id, image: image, shapes: items.map(\.shape), scale: pending.scale
                     ))
                 }.value
+                let clipFiles = try await Self.files(of: clip, captureId: pending.id)
                 if rememberRule, let rule = ruleToRemember {
                     var updated = project
                     updated.rules.append(rule)
                     try store.updateProject(updated)
                 }
-                let saved = try store.saveCapture(draft, imageData: imageData, files: files)
+                let saved = try store.saveCapture(draft, imageData: imageData, files: files.merging(clipFiles) { a, _ in a })
                 UserDefaults.standard.set(projectId, forKey: Self.lastProjectKey)
                 isSaving = false
                 onFinish(saved)
@@ -204,6 +214,11 @@ final class EditorModel {
                 errorMessage = error.localizedDescription
             }
         }
+    }
+
+    private nonisolated static func files(of clip: RecordedClip?, captureId: String) async throws -> [String: Data] {
+        guard let clip else { return [:] }
+        return try await ClipWriter.files(for: clip, captureId: captureId)
     }
 
     /// The capture to save: with areas to hide, one that never held what they cover.
@@ -226,8 +241,10 @@ final class EditorModel {
             scale: pending.scale,
             imagePath: CaptureFiles.original(captureId: pending.id),
             remarks: [],
-            hiddenAreas: canvas.hidden.map(\.shape)
+            hiddenAreas: canvas.hidden.map(\.shape),
+            steps: savesClip ? steps : []
         )
+        let clip = savesClip ? pending.clip : nil
         let pending = pending, shapes = canvas.items.map(\.shape), message = note
         let reopens = reopen && reopenLabel != nil
         Task {
@@ -236,7 +253,7 @@ final class EditorModel {
                     try Self.image(of: pending, hiding: draft.hiddenAreas).1
                 }.value
                 let attached = try store.attachCapture(
-                    draft, imageData: imageData, to: target.id, shapes: shapes, message: message, reopen: reopens
+                    draft, imageData: imageData, files: try await Self.files(of: clip, captureId: pending.id), to: target.id, shapes: shapes, message: message, reopen: reopens
                 )
                 UserDefaults.standard.set(projectId, forKey: Self.lastProjectKey)
                 isSaving = false

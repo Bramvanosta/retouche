@@ -52,6 +52,82 @@ enum DemoMode {
         print("Demo window \(window.windowNumber)")
     }
 
+    /// `RETOUCHE_DEMO_CLIP=a.png,b.png`: a clip that shows these images, 4 seconds each, with a few steps.
+    /// `RETOUCHE_DEMO_CLIP_OUT=<folder>` writes there the files a remark would get.
+    private static func clip(_ environment: [String: String]) -> RecordedClip? {
+        guard let paths = environment["RETOUCHE_DEMO_CLIP"]?.split(separator: ",") else { return nil }
+        var frames: [RecordedClip.Frame] = []
+        for (index, path) in paths.enumerated() {
+            guard let image = try? ImageImport.pending(from: URL(fileURLWithPath: String(path))).image,
+                  let jpeg = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [:]) else { continue }
+            let start = Double(index - paths.count) * 4
+            frames += [0.0, 0.2, 2].map { .init(at: start + $0, jpeg: jpeg, signature: Storyboard.signature(of: image)) }
+        }
+        let clip = RecordedClip(frames: frames, steps: [
+            ReproStep(kind: .click, at: -7.2, x: 0.8, y: 0.1, label: "New invoice", role: "button"),
+            ReproStep(kind: .type, at: -5), ReproStep(kind: .press, at: -1.4, key: "⌘S"),
+        ])
+        if let folder = environment["RETOUCHE_DEMO_CLIP_OUT"] {
+            Task {
+                do {
+                    for (path, data) in try await ClipWriter.files(for: clip, captureId: "demo") {
+                        try data.write(to: URL(fileURLWithPath: folder).appendingPathComponent((path as NSString).lastPathComponent))
+                    }
+                    print("Demo clip written")
+                } catch {
+                    print("Demo clip: \(error)")
+                }
+            }
+        }
+        return clip
+    }
+
+    /// `RETOUCHE_DEMO_PERMISSIONS=1` prints what macOS lets this build do.
+    static func showPermissionsIfRequested() {
+        guard ProcessInfo.processInfo.environment["RETOUCHE_DEMO_PERMISSIONS"] == "1" else { return }
+        print("Screen Recording \(ScreenRecordingPermission.isGranted), Accessibility \(AccessibilityReader.isAllowed)")
+    }
+
+    /// `RETOUCHE_DEMO_RECORD=<folder>` records a small window with a counter for a few seconds, and
+    /// writes its clip there: the recorder, without recording anything of the user's.
+    static func recordIfRequested() {
+        guard let folder = ProcessInfo.processInfo.environment["RETOUCHE_DEMO_RECORD"] else { return }
+        let window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 240, height: 120), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.title = "Retouche test"
+        let label = NSTextField(labelWithString: "0")
+        label.font = .systemFont(ofSize: 60)
+        label.frame = NSRect(x: 20, y: 20, width: 200, height: 80)
+        window.contentView?.addSubview(label)
+        window.orderFrontRegardless()
+        demoWindow = window
+        Task {
+            WindowRecorder.shared.recordForDemo(WindowInfo(
+                id: UInt32(window.windowNumber), ownerPID: ProcessInfo.processInfo.processIdentifier,
+                bounds: WindowBounds(x: 0, y: 0, width: window.frame.width, height: window.frame.height)
+            ))
+            for count in 1...6 {
+                try? await Task.sleep(for: .seconds(1))
+                label.stringValue = "\(count)"
+            }
+            try? await Task.sleep(for: .seconds(1))
+            guard let clip = WindowRecorder.shared.clip(ofWindow: CGWindowID(window.windowNumber), before: Date()) else {
+                print("Recorder: no clip. \(WindowRecorder.shared.problem ?? "")")
+                return
+            }
+            print("Recorder: \(clip.frames.count) frames, \(clip.duration) s, \(clip.frames.map(\.jpeg.count).reduce(0, +) / 1000) kB")
+            do {
+                for (path, data) in try await ClipWriter.files(for: clip, captureId: "demo") {
+                    try data.write(to: URL(fileURLWithPath: folder).appendingPathComponent((path as NSString).lastPathComponent))
+                }
+                print("Recorder: written")
+            } catch {
+                print("Recorder: \(error)")
+            }
+            window.close()
+        }
+    }
+
     private static var demoWindow: NSWindow?
 
     /// `RETOUCHE_DEMO_EXPORT=1` opens the export window, `RETOUCHE_DEMO_IMPORT=<archive>` the import
@@ -88,6 +164,7 @@ enum DemoMode {
             )
         }
         let offscreen = environment["RETOUCHE_DEMO_OFFSCREEN"] == "1"
+        pending.clip = clip(environment)
         do {
             let store = try SharedStore.open()
             // `RETOUCHE_DEMO_ATTACH=MA-1`: as if the review window showed that remark.

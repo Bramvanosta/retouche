@@ -10,7 +10,7 @@ enum SettingsWindow {
         let tabs = NSTabViewController()
         tabs.tabStyle = .toolbar
         tabs.addTabViewItem(pane("General", systemImage: "gearshape",
-                                 GeneralSettingsView().frame(width: 560, height: 360)))
+                                 GeneralSettingsView().frame(width: 560, height: 520)))
         tabs.addTabViewItem(pane("Projects", systemImage: "folder",
                                  ProjectsSettingsView().frame(width: 700, height: 460)))
         let window = NSWindow(contentViewController: tabs)
@@ -38,6 +38,8 @@ struct GeneralSettingsView: View {
     @State private var loginItemStatus = SMAppService.mainApp.status
     @State private var errorMessage: String?
     private let sync = SyncStatus.shared
+    private let recorder = WindowRecorder.shared
+    @State private var isAccessibilityAllowed = AccessibilityReader.isAllowed
 
     var body: some View {
         Form {
@@ -89,6 +91,29 @@ struct GeneralSettingsView: View {
             }
 
             Section {
+                Toggle("Keep the last \(Int(WindowRecorder.seconds)) seconds", isOn: Binding(
+                    get: { recorder.isEnabled },
+                    set: { recorder.setEnabled($0) }
+                ))
+                if recorder.isEnabled {
+                    LabeledContent("Name what I click and press") {
+                        if isAccessibilityAllowed {
+                            Label("Allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                        } else {
+                            Button("Allow Accessibility…") { AccessibilityReader.openSystemSettings() }
+                        }
+                    }
+                }
+                if let problem = recorder.problem {
+                    Text(problem).foregroundStyle(.red).font(.callout)
+                }
+            } footer: {
+                Text("Records the window in front, so a remark can show what led to it, with the steps. It stays in memory, and is forgotten when you change windows, unless you save it with a remark. macOS shows that the screen is being recorded. Password managers are never recorded, nor what you type.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
                 LabeledContent("Screen Recording") {
                     if ScreenRecordingPermission.isGranted {
                         Label("Allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
@@ -100,6 +125,9 @@ struct GeneralSettingsView: View {
         }
         .formStyle(.grouped)
         .onAppear { loginItemStatus = SMAppService.mainApp.status }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            isAccessibilityAllowed = AccessibilityReader.isAllowed
+        }
     }
 
     private var syncFooter: String {

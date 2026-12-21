@@ -106,6 +106,9 @@ struct EditorView: View {
                 remarksSection
             }
             noteSection
+            if let clip = model.pending.clip {
+                ClipSection(model: model, clip: clip)
+            }
         }
         .onChange(of: model.projectId) { _, _ in model.reloadRemarkChoices() }
         .formStyle(.grouped)

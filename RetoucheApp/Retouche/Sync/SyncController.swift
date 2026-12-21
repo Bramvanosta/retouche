@@ -264,16 +264,18 @@ actor SyncController: CKSyncEngineDelegate {
             return nil
         }
         let record = serverRecords[recordID.recordName] ?? CKRecord(recordType: id.type.rawValue, recordID: recordID)
-        for key in record.allKeys() where local.fields[key] == nil && key != SyncRecord.imageAsset {
+        for key in record.allKeys() where local.fields[key] == nil && !SyncRecord.assets.contains(where: { $0.field == key }) {
             record[key] = nil
         }
         for (key, value) in local.fields {
             record[key] = Self.ckValue(value)
         }
-        if id.type == .capture, record[SyncRecord.imageAsset] == nil {
-            let image = dataDirectory.appendingPathComponent(CaptureFiles.original(captureId: id.id))
-            if FileManager.default.fileExists(atPath: image.path) {
-                record[SyncRecord.imageAsset] = CKAsset(fileURL: image)
+        if id.type == .capture {
+            for (field, path) in SyncRecord.assets where record[field] == nil {
+                let file = dataDirectory.appendingPathComponent(path(id.id))
+                if FileManager.default.fileExists(atPath: file.path) {
+                    record[field] = CKAsset(fileURL: file)
+                }
             }
         }
         return record
@@ -374,7 +376,7 @@ actor SyncController: CKSyncEngineDelegate {
             guard let id = SyncRecordID(recordName: record.recordID.recordName) else { continue }
             remember(record)
             if id.type == .capture {
-                saveImage(of: record, captureId: id.id)
+                saveFiles(of: record, captureId: id.id)
             }
             received.append(SyncRecord(id: id, fields: Self.fields(of: record)))
         }
@@ -396,15 +398,18 @@ actor SyncController: CKSyncEngineDelegate {
         drain()
     }
 
-    /// Writes the capture's original image where the store expects it, before the capture is applied.
-    private func saveImage(of record: CKRecord, captureId: String) {
-        guard let asset = record[SyncRecord.imageAsset] as? CKAsset, let source = asset.fileURL else { return }
-        let destination = dataDirectory.appendingPathComponent(CaptureFiles.original(captureId: captureId))
-        guard !FileManager.default.fileExists(atPath: destination.path) else { return }
-        try? FileManager.default.createDirectory(
-            at: destination.deletingLastPathComponent(), withIntermediateDirectories: true
-        )
-        try? FileManager.default.copyItem(at: source, to: destination)
+    /// Writes the capture's image, and its clip when it has one, where the store expects them,
+    /// before the capture is applied.
+    private func saveFiles(of record: CKRecord, captureId: String) {
+        for (field, path) in SyncRecord.assets {
+            guard let asset = record[field] as? CKAsset, let source = asset.fileURL else { continue }
+            let destination = dataDirectory.appendingPathComponent(path(captureId))
+            guard !FileManager.default.fileExists(atPath: destination.path) else { continue }
+            try? FileManager.default.createDirectory(
+                at: destination.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            try? FileManager.default.copyItem(at: source, to: destination)
+        }
     }
 
     // MARK: - Account

@@ -18,6 +18,7 @@ What changed in each release of Retouche. The release workflow reads it (docs/re
 - **Hiding private data.** The Hide tool covers an area of the capture for good, before anything is saved, sent to iCloud or shown to Claude.
 - **Before and after.** While checking a fix, Compare with Now shows the window as it is next to the capture; validating or reopening keeps both.
 - **Checklists from a diff.** `/retouche:checklist` has Claude write what to check by hand after a change; go through it in the review window, and turn a failure into a remark.
+- **The last 30 seconds, and the steps.** Off until you turn it on in Settings: a remark can come with a clip of what led to it and the steps to reproduce it, for you and for Claude. Never what you type.
 - **Captures added to a remark.** Checking a fix, a capture can go to the remark it is about, with what you draw on it and a comment, and reopen it in the same step; Claude sees it with the remark.
 - **Remarks from images.** New Remark from Image opens screenshots taken elsewhere in the editor, one after the other: the way to review an app on a Mac that cannot run Retouche.
 - **Export and import.** Export Remarks writes projects to a `.retouche` file; importing it on another Mac adds what that Mac lacks and overwrites nothing. For Macs on different iCloud accounts.
