@@ -146,6 +146,12 @@ public struct RetoucheTools: Sendable {
             hiddenAreas: capture.hiddenAreas?.map {
                 $0.pixels(width: capture.pixelWidth, height: capture.pixelHeight).output
             },
+            element: remark.element.map {
+                .init(selector: $0.selector, tag: $0.tag, components: $0.components, source: $0.source)
+            },
+            consoleErrors: capture.consoleErrors?.map {
+                .init(at: String(format: "%.1f s", $0.at), message: $0.message, source: $0.source)
+            },
             steps: capture.steps?.map { step in
                 .init(at: String(format: "%.1f s", step.at), did: step.text)
             },

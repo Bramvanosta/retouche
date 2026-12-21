@@ -54,6 +54,7 @@ extension RetoucheStore {
                 )
                 capture.hiddenAreas = draft.hiddenAreas.isEmpty ? nil : draft.hiddenAreas
                 capture.steps = draft.steps.isEmpty ? nil : draft.steps
+                capture.consoleErrors = draft.consoleErrors.isEmpty ? nil : draft.consoleErrors
                 try capture.insert(db)
 
                 var event = RemarkEvent(

@@ -119,12 +119,19 @@ struct RetoucheToolsTests {
         try store.saveCapture(CaptureDraft(
             id: id, projectId: try #require(try store.project(key: "MA")?.id), context: CaptureContext(),
             windowWidth: 100, windowHeight: 100, scale: 1, generalNote: "Nothing happens",
-            imagePath: CaptureFiles.original(captureId: id), remarks: [],
-            steps: [ReproStep(kind: .click, at: -3.25, label: "Save", role: "button")]
+            imagePath: CaptureFiles.original(captureId: id),
+            remarks: [RemarkDraft(
+                shape: .window, note: "Nothing happens",
+                element: PageElement(selector: "#save", tag: "button", components: ["SaveButton"], source: "src/Save.tsx:4")
+            )],
+            steps: [ReproStep(kind: .click, at: -3.25, label: "Save", role: "button")],
+            consoleErrors: [ConsoleError(at: -3, message: "TypeError")]
         ))
         let result = tools.call("get_remark", ["id": "MA-1"])
         let output = try json(result)
         #expect((output["steps"] as? [[String: String]]) == [["at": "-3.2 s", "did": "Clicked “Save” (button)"]])
+        #expect((output["element"] as? [String: Any])?["source"] as? String == "src/Save.tsx:4")
+        #expect((output["console_errors"] as? [[String: Any]])?.first?["message"] as? String == "TypeError")
         #expect((output["clip"] as? String)?.hasSuffix("clip.mp4") == true)
         #expect((output["images"] as? [[String: Any]])?.map { $0["kind"] as? String } == ["capture", "storyboard"])
         let images = result.content.compactMap { block -> Data? in

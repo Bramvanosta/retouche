@@ -41,6 +41,8 @@ public struct Capture: Codable, Hashable, Sendable, Identifiable {
     public var hiddenAreas: [Shape]? = nil
     /// What the user did in the window before capturing it.
     public var steps: [ReproStep]? = nil
+    /// What the page logged as errors before it, from the browser extension.
+    public var consoleErrors: [ConsoleError]? = nil
 
     public var context: CaptureContext {
         CaptureContext(appName: appName, bundleId: bundleId, windowTitle: windowTitle, url: url)
@@ -67,6 +69,8 @@ public struct Remark: Codable, Hashable, Sendable, Identifiable {
     public var closedAt: Date?
     /// How the user sorts it: the latest one in its history.
     public var triage: RemarkTriage? = nil
+    /// The element of the page it points at, from the browser extension.
+    public var element: PageElement? = nil
 }
 
 public enum EventKind: String, Codable, Hashable, Sendable {

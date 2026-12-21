@@ -28,6 +28,11 @@ struct RetoucheMCPCommand {
             print(RetoucheServer.version)
             return
         }
+        #if canImport(Darwin)
+        if BrowserRelay.isRequested(CommandLine.arguments) {
+            BrowserRelay.run(dataDirectory: RetoucheStore.defaultDirectory())
+        }
+        #endif
         do {
             let store = try RetoucheStore.openDefault()
             let tools = RetoucheTools(

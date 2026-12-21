@@ -34,11 +34,13 @@ public struct RemarkDraft: Hashable, Sendable {
     public var shape: Shape
     public var note: String
     public var triage: RemarkTriage
+    public var element: PageElement?
 
-    public init(shape: Shape, note: String, triage: RemarkTriage = RemarkTriage()) {
+    public init(shape: Shape, note: String, triage: RemarkTriage = RemarkTriage(), element: PageElement? = nil) {
         self.shape = shape
         self.note = note
         self.triage = triage
+        self.element = element
     }
 }
 
@@ -59,6 +61,7 @@ public struct CaptureDraft: Hashable, Sendable {
     /// The areas already hidden on the image.
     public var hiddenAreas: [Shape]
     public var steps: [ReproStep]
+    public var consoleErrors: [ConsoleError]
     public var createdAt: Date
 
     public init(
@@ -74,6 +77,7 @@ public struct CaptureDraft: Hashable, Sendable {
         triage: RemarkTriage = RemarkTriage(),
         hiddenAreas: [Shape] = [],
         steps: [ReproStep] = [],
+        consoleErrors: [ConsoleError] = [],
         createdAt: Date = Date()
     ) {
         self.id = id
@@ -88,6 +92,7 @@ public struct CaptureDraft: Hashable, Sendable {
         self.triage = triage
         self.hiddenAreas = hiddenAreas
         self.steps = steps
+        self.consoleErrors = consoleErrors
         self.createdAt = createdAt
     }
 }
@@ -315,6 +320,7 @@ public final class RetoucheStore: Sendable {
         }
         let shapes = remarkDrafts.map(\.shape)
         let notesToSave = notes
+        let elements = remarkDrafts.map(\.element)
         let triages = remarkDrafts.map { $0.triage.isEmpty ? nil : $0.triage }
 
         return try writer.write { db in
@@ -337,6 +343,7 @@ public final class RetoucheStore: Sendable {
             )
             capture.hiddenAreas = draft.hiddenAreas.isEmpty ? nil : draft.hiddenAreas
             capture.steps = draft.steps.isEmpty ? nil : draft.steps
+            capture.consoleErrors = draft.consoleErrors.isEmpty ? nil : draft.consoleErrors
             try capture.insert(db)
             var changes: [SyncRecordID] = [.capture(capture.id)]
 
@@ -357,6 +364,7 @@ public final class RetoucheStore: Sendable {
                     closedAt: nil
                 )
                 remark.triage = triages[index]
+                remark.element = elements[index]
                 try remark.insert(db)
                 var event = RemarkEvent(
                     id: nil, remarkId: remark.id!, author: .user, kind: .created,

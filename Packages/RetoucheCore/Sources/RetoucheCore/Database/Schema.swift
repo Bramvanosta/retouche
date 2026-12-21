@@ -183,6 +183,16 @@ enum Schema {
             }
         }
 
+        // What the browser extension tells: the element of each remark, the page's errors.
+        migrator.registerMigration("v10-page") { db in
+            try db.alter(table: "remark") { t in
+                t.add(column: "element", .text)
+            }
+            try db.alter(table: "capture") { t in
+                t.add(column: "console_errors", .text)
+            }
+        }
+
         return migrator
     }
 }

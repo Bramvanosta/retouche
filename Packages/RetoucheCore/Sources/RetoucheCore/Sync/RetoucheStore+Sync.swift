@@ -313,6 +313,7 @@ extension RetoucheStore {
             set("generalNote", capture.generalNote)
             if let areas = capture.hiddenAreas { fields["hiddenAreas"] = .string(try json(areas)) }
             if let steps = capture.steps { fields["steps"] = .string(try json(steps)) }
+            if let errors = capture.consoleErrors { fields["consoleErrors"] = .string(try json(errors)) }
 
         case .remark:
             guard let remark = try Remark.filter(Column("uuid") == id.id).fetchOne(db),
@@ -324,6 +325,7 @@ extension RetoucheStore {
             fields["shape"] = .string(try json(remark.shape))
             fields["note"] = .string(remark.note)
             fields["createdAt"] = .date(remark.createdAt)
+            if let element = remark.element { fields["element"] = .string(try json(element)) }
 
         case .event:
             guard let event = try RemarkEvent.filter(Column("uuid") == id.id).fetchOne(db),
@@ -490,6 +492,7 @@ extension RetoucheStore {
         )
         capture.hiddenAreas = decodeJSON([Shape].self, record.string("hiddenAreas"))
         capture.steps = decodeJSON([ReproStep].self, record.string("steps"))
+        capture.consoleErrors = decodeJSON([ConsoleError].self, record.string("consoleErrors"))
         try capture.insert(db)
         result.changed = true
         return true
@@ -543,6 +546,7 @@ extension RetoucheStore {
             shape: shape, note: note, status: .open, createdAt: createdAt, updatedAt: createdAt, closedAt: nil
         )
         remark.uuid = uuid
+        remark.element = decodeJSON(PageElement.self, record.string("element"))
         try remark.insert(db)
         if placed != sequence {
             try renumberEvent(db, remark: remark, from: sequence, projectKey: project.key)

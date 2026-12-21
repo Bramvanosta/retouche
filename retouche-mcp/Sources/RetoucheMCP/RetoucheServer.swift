@@ -72,6 +72,8 @@ public enum RetoucheServer {
                 propose two or three options with set_status needs_info before changing the code. If \
                 the remark is unclear, ask the same way rather than guess. A mosaic on an image covers \
                 private data the user hid (hidden_areas): it is not part of the interface, nor a bug. \
+                On a web page, element gives the selector, the components and the source file of what the \
+                remark points at: start there. console_errors are what the page logged before the capture. \
                 When the user recorded what led to the capture, steps lists what they did and a storyboard \
                 shows the window as it changed: follow the steps to reproduce the problem before fixing it.
                 """,

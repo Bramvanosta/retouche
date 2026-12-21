@@ -108,6 +108,20 @@ struct RemarkOutput: Encodable {
         var priority: String?
     }
 
+    struct Element: Encodable {
+        var selector: String
+        var tag: String
+        /// The closest first.
+        var components: [String]?
+        var source: String?
+    }
+
+    struct ConsoleError: Encodable {
+        var at: String
+        var message: String
+        var source: String?
+    }
+
     struct Step: Encodable {
         /// `-7.2 s`, from the capture.
         var at: String
@@ -134,6 +148,9 @@ struct RemarkOutput: Encodable {
     var shape: ShapeOutput
     /// Covered by the user before saving, for privacy.
     var hiddenAreas: [ShapeOutput]?
+    /// The element of the web page the remark points at.
+    var element: Element?
+    var consoleErrors: [ConsoleError]?
     /// What the user did in the window before the capture, in order.
     var steps: [Step]?
     /// The video of those seconds, for a tool that reads one.
