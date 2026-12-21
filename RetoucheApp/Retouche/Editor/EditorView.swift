@@ -106,6 +106,9 @@ struct EditorView: View {
                 remarksSection
             }
             noteSection
+            if !model.consoleErrors.isEmpty {
+                consoleSection
+            }
             if let clip = model.pending.clip {
                 ClipSection(model: model, clip: clip)
             }
@@ -201,6 +204,9 @@ struct EditorView: View {
                             .labelsHidden()
                             .focused($focus, equals: .remark(item.id))
                         TriageMenu(triage: $item.triage)
+                        if let element = model.element(for: item.shape) {
+                            ElementLabel(element: element)
+                        }
                     }
                     Button {
                         model.remove(item.id)
@@ -263,6 +269,31 @@ struct EditorView: View {
         }
     }
 
+    private var consoleSection: some View {
+        Section {
+            ForEach(Array(model.consoleErrors.enumerated()), id: \.offset) { index, error in
+                HStack(alignment: .firstTextBaseline) {
+                    Text(error.message)
+                        .font(.system(.caption, design: .monospaced))
+                        .lineLimit(3)
+                        .help(error.source ?? error.message)
+                    Spacer(minLength: 0)
+                    Button {
+                        model.consoleErrors.remove(at: index)
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Remove this error")
+                }
+            }
+        } header: {
+            Text("Console Errors")
+        } footer: {
+            Text("Saved with the capture, for Claude. Remove the ones that have nothing to do with it.")
+        }
+    }
+
     /// What still stops Save, or why saving failed, under the form.
     @ViewBuilder
     private var status: some View {
@@ -291,5 +322,23 @@ private extension View {
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
             .background(.bar)
+    }
+}
+
+/// The element of the page a remark points at: its component, or its selector.
+struct ElementLabel: View {
+    let element: PageElement
+
+    var body: some View {
+        Label {
+            Text([element.components?.first.map { "<\($0)>" } ?? element.selector, element.source].compactMap { $0 }.joined(separator: " · "))
+                .lineLimit(1)
+                .truncationMode(.middle)
+        } icon: {
+            Image(systemName: "chevron.left.forwardslash.chevron.right")
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .help([element.components?.joined(separator: " in "), element.selector, element.source].compactMap { $0 }.joined(separator: "\n"))
     }
 }

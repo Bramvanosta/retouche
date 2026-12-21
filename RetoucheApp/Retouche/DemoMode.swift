@@ -128,6 +128,23 @@ enum DemoMode {
         }
     }
 
+    /// `RETOUCHE_DEMO_PAGE=<url>` waits for a browser with the extension to have this page in front,
+    /// then prints what it tells.
+    static func askPageIfRequested() {
+        guard let url = ProcessInfo.processInfo.environment["RETOUCHE_DEMO_PAGE"] else { return }
+        Task {
+            for _ in 0..<30 {
+                try? await Task.sleep(for: .seconds(1))
+                guard let page = await BrowserBridge.shared.snapshot(of: url) else { continue }
+                print("Page: \(page.elements.count) elements, \(page.errors.count) errors, ratio \(page.devicePixelRatio), outer \(page.outerWidth)×\(page.outerHeight), inner \(page.innerWidth)×\(page.innerHeight)")
+                for element in page.elements.suffix(6) { print("  \(element.element)") }
+                for error in page.errors { print("  \(error)") }
+                return
+            }
+            print("Page: no answer")
+        }
+    }
+
     private static var demoWindow: NSWindow?
 
     /// `RETOUCHE_DEMO_EXPORT=1` opens the export window, `RETOUCHE_DEMO_IMPORT=<archive>` the import

@@ -26,6 +26,8 @@ final class EditorModel {
     var note = ""
     /// How the remark on the whole window is sorted, when there is no shape.
     var noteTriage = RemarkTriage()
+    /// The errors of the page's console, without the ones the user removed.
+    var consoleErrors: [ConsoleError]
     /// Save the seconds before the capture with it.
     var includesClip = true
     /// What the user did in them, without the steps they removed.
@@ -63,6 +65,7 @@ final class EditorModel {
         self.pending = pending
         self.store = store
         steps = pending.clip?.steps ?? []
+        consoleErrors = pending.page?.errors ?? []
         reloadProjects()
         let lastUsed = UserDefaults.standard.object(forKey: Self.lastProjectKey) as? Int64
         let choice = ProjectChoice.initial(for: pending.context, projects: projects, lastUsedProjectId: lastUsed)
@@ -158,6 +161,14 @@ final class EditorModel {
         isCreatingProject = false
     }
 
+    /// The element of the page under a shape.
+    func element(for shape: Shape) -> PageElement? {
+        pending.page?.element(
+            for: shape, windowWidth: Double(pending.pointSize.width), windowHeight: Double(pending.pointSize.height),
+            scale: pending.scale
+        )
+    }
+
     func remove(_ id: UUID) {
         canvas.selectedID = id
         canvas.removeSelected()
@@ -183,10 +194,11 @@ final class EditorModel {
             scale: pending.scale,
             generalNote: note,
             imagePath: CaptureFiles.original(captureId: pending.id),
-            remarks: items.map { RemarkDraft(shape: $0.shape, note: $0.note, triage: $0.triage) },
+            remarks: items.map { RemarkDraft(shape: $0.shape, note: $0.note, triage: $0.triage, element: element(for: $0.shape)) },
             triage: noteTriage,
             hiddenAreas: hidden,
-            steps: savesClip ? steps : []
+            steps: savesClip ? steps : [],
+            consoleErrors: consoleErrors
         )
         let clip = savesClip ? pending.clip : nil
 
@@ -242,7 +254,8 @@ final class EditorModel {
             imagePath: CaptureFiles.original(captureId: pending.id),
             remarks: [],
             hiddenAreas: canvas.hidden.map(\.shape),
-            steps: savesClip ? steps : []
+            steps: savesClip ? steps : [],
+            consoleErrors: consoleErrors
         )
         let clip = savesClip ? pending.clip : nil
         let pending = pending, shapes = canvas.items.map(\.shape), message = note

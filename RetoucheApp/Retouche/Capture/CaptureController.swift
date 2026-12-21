@@ -17,6 +17,8 @@ struct PendingCapture: @unchecked Sendable {
     let startedAt: ContinuousClock.Instant
     /// The seconds before, when the recorder is on.
     var clip: RecordedClip? = nil
+    /// The page, when the browser extension tells it.
+    var page: PageSnapshot? = nil
 }
 
 /// From the shortcut to a capture: picks the window, captures it and reads its context.
@@ -74,12 +76,14 @@ final class CaptureController {
             do {
                 async let url = BrowserURLReader.url(bundleId: bundleId)
                 let shot = try await ScreenCapturer.capture(windowID: target.id)
+                let address = await url
+                async let page = BrowserBridge.shared.snapshot(of: address)
                 let png = try AnnotationRenderer.pngData(shot.image, scale: shot.scale)
                 let context = CaptureContext(
                     appName: appName,
                     bundleId: bundleId,
                     windowTitle: shot.title.nonEmpty ?? target.name.nonEmpty,
-                    url: await url
+                    url: address
                 )
                 Self.logger.notice("Captured \(appName ?? "?", privacy: .public) in \(ContinuousClock.now - startedAt, privacy: .public)")
                 onCapture(PendingCapture(
@@ -91,7 +95,8 @@ final class CaptureController {
                     scale: shot.scale,
                     sourcePID: app?.processIdentifier,
                     startedAt: startedAt,
-                    clip: clip
+                    clip: clip,
+                    page: await page
                 ))
             } catch {
                 Self.showError(error)

@@ -23,6 +23,7 @@ The app lives in the menu bar: a shortcut captures the window in front, you poin
 Packages/RetoucheCore/   models, SQLite database, migrations, statuses and transitions, detection rules
 RetoucheApp/             menu bar app: capture, annotation editor, review window (XcodeGen project)
 retouche-mcp/            MCP server (retouche-mcp) and command-line tool (retouche)
+extension/               browser extension: the element and the errors of the page captured
 plugin/                  Claude Code plugin: MCP server declaration and the /retouche commands
 .claude-plugin/          marketplace, to install the plugin from this repository
 ```
@@ -86,6 +87,8 @@ open RetoucheApp/build/Build/Products/Release/Retouche.app
 **Sorting.** A remark can say whether it is a bug or an impression, what it is about (layout, visual, text, interaction, performance, accessibility) and how urgent it is; none of it is required, and all of it can change later in the review window. Claude takes high priorities first, fixes a bug, and proposes options before changing anything for an impression.
 
 **What happened before.** Turn on Keep the last 30 seconds in Settings, and a remark can show what led to it: a clip of the window for you, its key moments as images for Claude, and the steps (*Clicked “Save” (button)*, *Typed text*, *Pressed ⌘S*). The recording stays in memory, is forgotten when you change windows, and leaves out password managers; what you type is never recorded. Naming what you click and the keys you press takes the Accessibility permission; without it, clicks give their position. Hiding an area of the capture leaves the clip out, since it would show what you hid.
+
+**On web pages.** With the browser extension (Chrome, Arc, Edge, Brave), a remark says which element it points at: its selector, its React, Vue or Svelte component and its source file when the framework tells, and the errors in the console. Set it up in Settings → Browsers. It works on `localhost` and `.test` sites; its button in the browser adds another site. It sends nothing until you capture the page, only to Retouche on this Mac, and never the text of the page.
 
 **Before and after.** On a remark to review, Compare with Now captures the same window again, even in another Space, and shows it next to the capture. Validate or Reopen keeps it in the remark's history. Areas hidden on the capture are hidden on the new one too.
 

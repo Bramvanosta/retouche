@@ -13,6 +13,8 @@ enum SettingsWindow {
                                  GeneralSettingsView().frame(width: 560, height: 520)))
         tabs.addTabViewItem(pane("Projects", systemImage: "folder",
                                  ProjectsSettingsView().frame(width: 700, height: 460)))
+        tabs.addTabViewItem(pane("Browsers", systemImage: "globe",
+                                 BrowsersSettingsView().frame(width: 640, height: 440)))
         let window = NSWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable]
         window.toolbarStyle = .preference

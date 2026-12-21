@@ -333,6 +333,13 @@ private struct RemarkDetailView: View {
             if let title = capture.windowTitle {
                 row("Window", Text(title))
             }
+            if let element = remark.element {
+                row("Element", Text(([element.components?.joined(separator: " in ")].compactMap { $0 } + [element.selector]).joined(separator: " · ")))
+                if let source = element.source { row("Source", Text(source)) }
+            }
+            ForEach(Array((capture.consoleErrors ?? []).enumerated()), id: \.offset) { _, error in
+                row("Error", Text(error.message).font(.system(.callout, design: .monospaced)))
+            }
             row("Size", Text("\(Int(capture.windowWidth))×\(Int(capture.windowHeight)) pt @\(capture.scale.formatted())x"))
             row("Taken", Text(capture.createdAt.formatted(date: .abbreviated, time: .shortened)))
         }

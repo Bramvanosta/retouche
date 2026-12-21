@@ -46,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Task { await SyncController.shared.start() }
         }
         WindowRecorder.shared.start()
+        Task { await BrowserBridge.shared.start() }
         updateWaitingCount()
         waitingTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.updateWaitingCount() }
@@ -57,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DemoMode.showSettingsIfRequested()
         DemoMode.showPermissionsIfRequested()
         DemoMode.recordIfRequested()
+        DemoMode.askPageIfRequested()
         DemoMode.showArchiveIfRequested()
         if ProcessInfo.processInfo.environment["RETOUCHE_DEMO_MENU"] == "1", let menu = statusItem.menu {
             // Prints the menu bar menu as it opens, waiting remarks included.

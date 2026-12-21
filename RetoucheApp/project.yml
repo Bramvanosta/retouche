@@ -30,6 +30,11 @@ targets:
       - path: Retouche
         excludes:
           - Info.plist
+      # The browser extension, installed from the app's settings.
+      - path: ../extension
+        name: BrowserExtension
+        type: folder
+        buildPhase: none
     dependencies:
       - package: RetoucheCore
       - package: KeyboardShortcuts
@@ -38,6 +43,9 @@ targets:
       base:
         INFOPLIST_FILE: Retouche/Info.plist
     postBuildScripts:
+      - name: Copy the browser extension
+        script: 'rm -rf "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/BrowserExtension" && ditto "$SRCROOT/../extension" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/BrowserExtension"'
+        basedOnDependencyAnalysis: false
       # retouche-mcp in Contents/MacOS, where the plugin looks for it by default.
       - name: Embed retouche-mcp
         script: '"$SRCROOT/scripts/embed-mcp.sh"'
