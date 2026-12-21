@@ -12,6 +12,7 @@ final class ReviewModel {
         /// Questions to answer and fixes to check, in every project.
         case waiting
         case project(String)
+        case checklist(String)
     }
 
     enum Scope: String, CaseIterable, Identifiable {
@@ -50,6 +51,11 @@ final class ReviewModel {
     /// Remarks that are not closed, by project key.
     private(set) var activeCounts: [String: Int] = [:]
     private(set) var waitingCount = 0
+    /// The checklists not put away, the latest first.
+    private(set) var checklists: [Checklist] = []
+    var selectedItemID: String? { didSet { if selectedItemID != oldValue { reloadFailedRemark() } } }
+    /// The remark of the item shown, when it failed.
+    private(set) var failedRemark: RemarkItem?
 
     var source: Source = .waiting { didSet { if source != oldValue { reloadList() } } }
     var scope: Scope = .active { didSet { if scope != oldValue { reloadList() } } }
@@ -88,7 +94,53 @@ final class ReviewModel {
         switch source {
         case .waiting: "Waiting for You"
         case let .project(key): projects.first { $0.key == key }?.name ?? key
+        case .checklist: checklist?.title ?? "Checklist"
         }
+    }
+
+    // MARK: - Checklists
+
+    var checklist: Checklist? {
+        guard case let .checklist(id) = source else { return nil }
+        return checklists.first { $0.id == id }
+    }
+
+    var item: ChecklistItem? {
+        checklist?.items.first { $0.id == selectedItemID }
+    }
+
+    func projectName(of checklist: Checklist) -> String {
+        projects.first { $0.id == checklist.projectId }?.name ?? ""
+    }
+
+    /// Records what the user found, then goes to the next item to check. A failure stays shown, for
+    /// the user to capture it.
+    func check(_ result: CheckResult?) {
+        guard let checklist, let item else { return }
+        run { try $0.setResult(result, item: item.id, in: checklist.id) }
+        guard errorMessage == nil, result == .passed || result == .skipped, let current = self.checklist,
+              let index = current.items.firstIndex(where: { $0.id == item.id }) else { return }
+        let following = current.items[(index + 1)...] + current.items[..<index]
+        if let next = following.first(where: { $0.result == nil }) { selectedItemID = next.id }
+    }
+
+    /// The failed item shown, still without a remark: the next new remark of its project tells what failed.
+    func linkFailure(to saved: SavedCapture) {
+        guard let checklist, let item, item.result == .failed, item.remark == nil,
+              let remark = saved.remarks.first, remark.remark.projectId == checklist.projectId else { return }
+        run { try $0.setResult(.failed, item: item.id, in: checklist.id, remark: remark.id) }
+    }
+
+    func archive(_ checklist: Checklist) {
+        run { try $0.archiveChecklist(checklist.id) }
+    }
+
+    private func reloadFailedRemark() {
+        failedRemark = item?.remark.flatMap { try? SharedStore.open().remark(uuid: $0) }
+    }
+
+    func reveal(checklist id: String) {
+        source = .checklist(id)
     }
 
     /// Shows a remark that waits for the user, from the menu bar menu.
@@ -197,9 +249,15 @@ final class ReviewModel {
             let store = try SharedStore.open()
             let latest = try store.lastEventID()
             let projects = try store.projects()
-            guard force || latest != lastEventID || projects != self.projects else { return }
+            let checklists = try store.checklists()
+            guard force || latest != lastEventID || projects != self.projects || checklists != self.checklists else { return }
             lastEventID = latest
             self.projects = projects
+            self.checklists = checklists
+            if case .checklist = source, checklist == nil {
+                // Put away, here or on another Mac.
+                source = .waiting
+            }
             if case let .project(key) = source, !projects.contains(where: { $0.key == key }) {
                 // Deleted, here or on another Mac.
                 source = .waiting
@@ -220,7 +278,17 @@ final class ReviewModel {
     private func reloadList() {
         do {
             let store = try SharedStore.open()
+            if case .checklist = source {
+                summaries = []
+                shown = nil
+                if item == nil {
+                    selectedItemID = checklist?.items.first { $0.result == nil }?.id ?? checklist?.items.first?.id
+                }
+                reloadFailedRemark()
+                return
+            }
             switch source {
+            case .checklist: break
             case .waiting:
                 summaries = try store.summaries(statuses: [.needsInfo, .readyForReview])
             case let .project(key):

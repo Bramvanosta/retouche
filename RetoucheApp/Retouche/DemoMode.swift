@@ -16,13 +16,18 @@ import SwiftUI
 enum DemoMode {
     /// `RETOUCHE_DEMO_REVIEW=MA-1` opens the review window on that remark, off the screens, in the background.
     static func showReviewIfRequested(_ model: ReviewModel) {
+        // `RETOUCHE_DEMO_REVIEW=checklist` opens the latest checklist.
         guard let id = ProcessInfo.processInfo.environment["RETOUCHE_DEMO_REVIEW"] else { return }
         let window = WindowPresenter.makeWindow(title: "Review", resizable: true, toolbar: true, content: ReviewView(model: model))
         let height = ProcessInfo.processInfo.environment["RETOUCHE_DEMO_HEIGHT"].flatMap(Double.init) ?? 820
         window.setContentSize(NSSize(width: 1280, height: height))
         window.setFrameOrigin(NSPoint(x: -20000, y: 0))
         window.orderFrontRegardless()
-        model.reveal(id)
+        if id == "checklist", let checklist = try? SharedStore.open().checklists().first {
+            model.reveal(checklist: checklist.id)
+        } else {
+            model.reveal(id)
+        }
         // `RETOUCHE_DEMO_AFTER=<png>`: as if the window had been captured again.
         if let path = ProcessInfo.processInfo.environment["RETOUCHE_DEMO_AFTER"],
            let after = try? ImageImport.pending(from: URL(fileURLWithPath: path)) {

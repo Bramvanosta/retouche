@@ -33,6 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         capture.bringBack = { [editor] in editor.bringToFront() }
         editor.onSave = { [weak self] saved in
             self?.flash(saved.remarks.map(\.id).joined(separator: ", "))
+            if WindowPresenter.shared.isShown(id: "review") { self?.review.linkFailure(to: saved) }
         }
         editor.onClose = { [weak self] in
             DispatchQueue.main.async { self?.openNextImage() }

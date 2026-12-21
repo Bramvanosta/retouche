@@ -23,7 +23,7 @@ The app lives in the menu bar: a shortcut captures the window in front, you poin
 Packages/RetoucheCore/   models, SQLite database, migrations, statuses and transitions, detection rules
 RetoucheApp/             menu bar app: capture, annotation editor, review window (XcodeGen project)
 retouche-mcp/            MCP server (retouche-mcp) and command-line tool (retouche)
-plugin/                  Claude Code plugin: MCP server declaration and the /retouche command
+plugin/                  Claude Code plugin: MCP server declaration and the /retouche commands
 .claude-plugin/          marketplace, to install the plugin from this repository
 ```
 
@@ -86,6 +86,8 @@ open RetoucheApp/build/Build/Products/Release/Retouche.app
 **Sorting.** A remark can say whether it is a bug or an impression, what it is about (layout, visual, text, interaction, performance, accessibility) and how urgent it is; none of it is required, and all of it can change later in the review window. Claude takes high priorities first, fixes a bug, and proposes options before changing anything for an impression.
 
 **Before and after.** On a remark to review, Compare with Now captures the same window again, even in another Space, and shows it next to the capture. Validate or Reopen keeps it in the remark's history. Areas hidden on the capture are hidden on the new one too.
+
+**Checklists.** `/retouche:checklist` in Claude Code reads a diff (a commit, a branch, or the work in progress) and writes what to check by hand. It shows up in the review window: each item passes, fails or is skipped, and after a failure the next capture becomes its remark.
 
 **Adding to a remark.** Checking a fix that still does not work: capture the window, and in the editor choose Existing Remark. The capture, with what you draw on it, and your comment join that remark's history, and Reopen sends it back to Claude in the same step (for a question, it is your answer). While the review window shows a remark waiting for you, the editor picks it by default.
 
@@ -175,6 +177,8 @@ A tool call can name a project. Otherwise the server starts from the directory C
 | `get_remark` | A remark's note, context, position in pixels and history, with its images. |
 | `set_status` | `in_progress`, `ready_for_review`, `needs_info` or `open`, with a message, the files changed and the commit. |
 | `add_comment` | A comment, without changing the status. |
+| `create_checklist` | What to check by hand after a change, for the user to go through in the review window. |
+| `list_checklists` | The checklists, and what the user found for each item. |
 
 A refused call says why, for example: `MA-12 is validated: only the user can reopen it.`
 

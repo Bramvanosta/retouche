@@ -293,12 +293,12 @@ actor SyncController: CKSyncEngineDelegate {
             switch failure.error.code {
             case .serverRecordChanged:
                 // Another Mac saved it first: merge its copy, then send this Mac's version
-                // of what can change (a project's name, a remark's number) on top of it.
+                // of what can change (a project's name, a remark's number, a checklist's results) on top of it.
                 if let server = failure.error.serverRecord {
                     remember(server)
                     serverCopies.append(server)
                 }
-                if type == .project || type == .remark {
+                if type?.isMutable == true {
                     retry.append(recordID)
                 }
             case .zoneNotFound:
@@ -360,7 +360,7 @@ actor SyncController: CKSyncEngineDelegate {
 
     private func remember(_ record: CKRecord) {
         let type = SyncRecordID(recordName: record.recordID.recordName)?.type
-        if type == .project || type == .remark {
+        if type?.isMutable == true {
             serverRecords[record.recordID.recordName] = record
         }
     }

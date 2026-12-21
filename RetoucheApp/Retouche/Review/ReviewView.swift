@@ -12,10 +12,19 @@ struct ReviewView: View {
             sidebar
                 .navigationSplitViewColumnWidth(min: 180, ideal: 210)
         } content: {
-            list
-                .navigationSplitViewColumnWidth(min: 260, ideal: 320)
+            Group {
+                if let checklist = model.checklist {
+                    ChecklistItemList(model: model, checklist: checklist)
+                } else {
+                    list
+                }
+            }
+            .navigationSplitViewColumnWidth(min: 260, ideal: 320)
         } detail: {
-            if let shown = model.shown {
+            if let checklist = model.checklist, let item = model.item {
+                ChecklistItemView(model: model, checklist: checklist, item: item)
+                    .id(item.id)
+            } else if let shown = model.shown {
                 RemarkDetailView(model: model, shown: shown)
                     .id(shown.detail.item.id)
             } else {
@@ -24,7 +33,7 @@ struct ReviewView: View {
             }
         }
         .navigationTitle(model.sourceTitle)
-        .navigationSubtitle(model.summaries.count == 1 ? "1 remark" : "\(model.summaries.count) remarks")
+        .navigationSubtitle(subtitle)
         .searchable(text: $model.searchText, prompt: "ID or note")
         .toolbar { remarkButtons }
         .frame(minWidth: 1000, minHeight: 620)
@@ -32,10 +41,17 @@ struct ReviewView: View {
         .onDisappear { model.stop() }
     }
 
+    private var subtitle: String {
+        if let checklist = model.checklist {
+            return "\(model.projectName(of: checklist)) · \(checklist.remaining) of \(checklist.items.count) to check"
+        }
+        return model.summaries.count == 1 ? "1 remark" : "\(model.summaries.count) remarks"
+    }
+
     /// Always in the toolbar, disabled without a remark shown: the filter beside them stays put.
     @ToolbarContentBuilder
     private var remarkButtons: some ToolbarContent {
-        let id = model.shown?.detail.item.id
+        let id = model.checklist == nil ? model.shown?.detail.item.id : nil
         ToolbarItemGroup(placement: .primaryAction) {
             Button {
                 guard let id else { return }
@@ -67,6 +83,16 @@ struct ReviewView: View {
                         .badge(model.activeCounts[project.key] ?? 0)
                         .help(project.repoPath ?? project.key)
                         .tag(ReviewModel.Source.project(project.key))
+                }
+            }
+            if !model.checklists.isEmpty {
+                Section("Checklists") {
+                    ForEach(model.checklists) { checklist in
+                        Label(checklist.title, systemImage: "checklist")
+                            .badge(checklist.remaining)
+                            .help("\(model.projectName(of: checklist)): \(checklist.title)")
+                            .tag(ReviewModel.Source.checklist(checklist.id))
+                    }
                 }
             }
         }
