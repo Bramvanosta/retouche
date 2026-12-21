@@ -59,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DemoMode.showPermissionsIfRequested()
         DemoMode.recordIfRequested()
         DemoMode.askPageIfRequested()
+        DemoMode.showDevicesIfRequested()
         DemoMode.showArchiveIfRequested()
         if ProcessInfo.processInfo.environment["RETOUCHE_DEMO_MENU"] == "1", let menu = statusItem.menu {
             // Prints the menu bar menu as it opens, waiting remarks included.
@@ -167,6 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         newRemark.setShortcut(for: .newRemark)
         menu.addItem(newRemark)
         menu.addItem(menuItem("New Remark from Image…", action: #selector(newRemarkFromImage), image: "photo"))
+        menu.addItem(menuItem("New Remark from Device…", action: #selector(newRemarkFromDevice), image: "iphone"))
         menu.addItem(menuItem("Review…", action: #selector(openReview), key: "r", image: "tray.full"))
         menu.addItem(.separator())
         menu.addItem(menuItem("Settings…", action: #selector(openSettings), key: ",", image: "gearshape"))
@@ -206,6 +208,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard panel.runModal() == .OK else { return }
         imagesToOpen += panel.urls
         openNextImage()
+    }
+
+    @objc private func newRemarkFromDevice() {
+        WindowPresenter.shared.show(id: "devices", title: "New Remark from Device") { [weak self] in
+            DevicesView { pending in
+                WindowPresenter.shared.close(id: "devices")
+                self?.showEditor(pending)
+            }
+        }
     }
 
     private func openNextImage() {

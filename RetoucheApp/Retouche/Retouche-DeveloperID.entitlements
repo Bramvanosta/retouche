@@ -8,6 +8,9 @@
 	     production environment. -->
 	<key>com.apple.security.automation.apple-events</key>
 	<true/>
+	<!-- The screens of iPhones and iPads connected by cable count as cameras. -->
+	<key>com.apple.security.device.camera</key>
+	<true/>
 	<key>com.apple.application-identifier</key>
 	<string>$(TEAM_ID).app.retouche.Retouche</string>
 	<key>com.apple.developer.team-identifier</key>

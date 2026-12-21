@@ -455,9 +455,12 @@ test("the nested code: exactly NESTED's, links skipped; an unexpected binary or 
   assert.throws(() => nestedCode(app), /missing: Contents\/MacOS\/retouche-mcp/)
 })
 
-test("the repository's entitlements: an ad hoc build's, Apple events only; a release's, a local iCloud build's on the production environment, with the team's identifiers", () => {
+test("the repository's entitlements: an ad hoc build's, Apple events and the camera only; a release's, a local iCloud build's on the production environment, with the team's identifiers", () => {
   const read = (file) => parsePlist(readFileSync(file, "utf8"))
-  assert.deepEqual(read(ENTITLEMENTS), { "com.apple.security.automation.apple-events": true })
+  assert.deepEqual(read(ENTITLEMENTS), {
+    "com.apple.security.automation.apple-events": true,
+    "com.apple.security.device.camera": true,
+  })
   const local = read(join(dirname(ENTITLEMENTS), "Retouche-iCloud.entitlements"))
   assert.equal(
     canonical(read(RELEASE_ENTITLEMENTS)),

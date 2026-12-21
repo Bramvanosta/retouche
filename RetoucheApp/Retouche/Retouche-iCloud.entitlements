@@ -7,6 +7,9 @@
 	     from the Development profile it makes. A release gets its own from scripts/sign-macos.mjs. -->
 	<key>com.apple.security.automation.apple-events</key>
 	<true/>
+	<!-- The screens of iPhones and iPads connected by cable count as cameras. -->
+	<key>com.apple.security.device.camera</key>
+	<true/>
 	<key>com.apple.developer.icloud-container-identifiers</key>
 	<array>
 		<string>iCloud.app.retouche.Retouche</string>

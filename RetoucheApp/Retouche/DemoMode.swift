@@ -145,6 +145,16 @@ enum DemoMode {
         }
     }
 
+    /// `RETOUCHE_DEMO_DEVICES=1` opens the devices window, off the screens, in the background.
+    static func showDevicesIfRequested() {
+        guard ProcessInfo.processInfo.environment["RETOUCHE_DEMO_DEVICES"] == "1" else { return }
+        let window = WindowPresenter.makeWindow(title: "New Remark from Device", resizable: false, toolbar: false, content: DevicesView { _ in })
+        window.setFrameOrigin(NSPoint(x: -20000, y: 0))
+        window.orderFrontRegardless()
+        demoWindow = window
+        print("Demo window \(window.windowNumber)")
+    }
+
     private static var demoWindow: NSWindow?
 
     /// `RETOUCHE_DEMO_EXPORT=1` opens the export window, `RETOUCHE_DEMO_IMPORT=<archive>` the import

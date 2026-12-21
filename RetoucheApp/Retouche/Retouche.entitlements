@@ -5,5 +5,8 @@
 	<!-- Under the hardened runtime, needed to ask a browser for the URL of its active tab. -->
 	<key>com.apple.security.automation.apple-events</key>
 	<true/>
+	<!-- The screens of iPhones and iPads connected by cable count as cameras. -->
+	<key>com.apple.security.device.camera</key>
+	<true/>
 </dict>
 </plist>

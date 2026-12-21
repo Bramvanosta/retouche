@@ -96,6 +96,8 @@ open RetoucheApp/build/Build/Products/Release/Retouche.app
 
 **Adding to a remark.** Checking a fix that still does not work: capture the window, and in the editor choose Existing Remark. The capture, with what you draw on it, and your comment join that remark's history, and Reopen sends it back to Claude in the same step (for a question, it is your answer). While the review window shows a remark waiting for you, the editor picks it by default.
 
+**From a phone or a tablet.** New Remark from Device captures the screen of an iPhone or an iPad connected by its cable, or of an Android device with USB debugging on (it uses the `adb` you have). macOS asks for the Camera permission for an iPhone or an iPad: it covers their screens, and Retouche never uses the Mac's camera. An Android capture knows the app in front, so a project's rule can match it.
+
 **From an image.** To review an app on a Mac without Retouche (an older macOS, say), take its screenshots there: ⇧⌘4, then Space, then click the window, with ⌥ held to leave the shadow out. Bring them over, and choose New Remark from Image in the menu bar: each image opens in the editor in turn, at the size of the screen it was taken on.
 
 For each remark with a shape, Retouche also writes what Claude reads first: the whole capture with this remark highlighted and the others faded (`focus-<n>.png`), and a close-up of the spot at full resolution (`crop-<n>.png`).
