@@ -15,6 +15,7 @@ What changed in each release of Retouche. The release workflow reads it (docs/re
 - **A Mac app by the book.** An icon for macOS 26 (a captured window, its red frame and numbered badge, on blue) and a menu bar glyph; window toolbars, an inspector and grouped forms; settings in toolbar tabs; the remarks that wait for you at the top of the menu.
 - **iCloud sync.** Every Mac of your iCloud account has the same remarks: capture on the Mac you test on, and Claude finds them on the Mac it works on, then hands its fixes back within seconds. Turn it on in Settings → General.
 - **Bugs and impressions, categories, priorities.** Sort a remark in the editor or later in the review window. Claude takes high priorities first, and proposes options for an impression before changing the code.
+- **Hiding private data.** The Hide tool covers an area of the capture for good, before anything is saved, sent to iCloud or shown to Claude.
 - **Captures added to a remark.** Checking a fix, a capture can go to the remark it is about, with what you draw on it and a comment, and reopen it in the same step; Claude sees it with the remark.
 - **Remarks from images.** New Remark from Image opens screenshots taken elsewhere in the editor, one after the other: the way to review an app on a Mac that cannot run Retouche.
 - **Export and import.** Export Remarks writes projects to a `.retouche` file; importing it on another Mac adds what that Mac lacks and overwrites nothing. For Macs on different iCloud accounts.

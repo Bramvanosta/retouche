@@ -59,6 +59,8 @@ struct EditorView: View {
                     .help("Arrow ⌘2")
                 Label("Pin", systemImage: "mappin").tag(AnnotationTool.pin)
                     .help("Pin ⌘3")
+                Label("Hide", systemImage: "eye.slash").tag(AnnotationTool.hide)
+                    .help("Hide ⌘4: cover private data, for good, before the capture is saved")
             }
             .pickerStyle(.segmented)
             .help("Draw on the capture: each shape is a remark with its own note")
@@ -68,6 +70,7 @@ struct EditorView: View {
                     Button("") { model.tool = .rect }.keyboardShortcut("1")
                     Button("") { model.tool = .arrow }.keyboardShortcut("2")
                     Button("") { model.tool = .pin }.keyboardShortcut("3")
+                    Button("") { model.tool = .hide }.keyboardShortcut("4")
                 }
                 .hidden()
             }

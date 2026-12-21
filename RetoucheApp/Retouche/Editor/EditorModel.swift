@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Observation
 import RetoucheCore
@@ -120,7 +121,7 @@ final class EditorModel {
 
     /// True when cancelling would lose something the user wrote or drew.
     var hasContent: Bool {
-        !canvas.items.isEmpty || !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !canvas.items.isEmpty || !canvas.hidden.isEmpty || !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// What is missing before saving, as the user should read it; `nil` when the capture can be saved.
@@ -165,6 +166,7 @@ final class EditorModel {
         isSaving = true
         let pending = pending
         let items = canvas.items
+        let hidden = canvas.hidden.map(\.shape)
         let draft = CaptureDraft(
             id: pending.id,
             projectId: projectId,
@@ -175,23 +177,25 @@ final class EditorModel {
             generalNote: note,
             imagePath: CaptureFiles.original(captureId: pending.id),
             remarks: items.map { RemarkDraft(shape: $0.shape, note: $0.note, triage: $0.triage) },
-            triage: noteTriage
+            triage: noteTriage,
+            hiddenAreas: hidden
         )
 
         Task {
             do {
                 // Drawing and encoding the images takes a moment on a large capture: off the main thread.
-                let files = try await Task.detached(priority: .userInitiated) {
-                    try AnnotationRenderer.remarkImages(
-                        captureId: pending.id, image: pending.image, shapes: items.map(\.shape), scale: pending.scale
-                    )
+                let (imageData, files) = try await Task.detached(priority: .userInitiated) {
+                    let (image, data) = try Self.image(of: pending, hiding: hidden)
+                    return (data, try AnnotationRenderer.remarkImages(
+                        captureId: pending.id, image: image, shapes: items.map(\.shape), scale: pending.scale
+                    ))
                 }.value
                 if rememberRule, let rule = ruleToRemember {
                     var updated = project
                     updated.rules.append(rule)
                     try store.updateProject(updated)
                 }
-                let saved = try store.saveCapture(draft, imageData: pending.pngData, files: files)
+                let saved = try store.saveCapture(draft, imageData: imageData, files: files)
                 UserDefaults.standard.set(projectId, forKey: Self.lastProjectKey)
                 isSaving = false
                 onFinish(saved)
@@ -200,6 +204,13 @@ final class EditorModel {
                 errorMessage = error.localizedDescription
             }
         }
+    }
+
+    /// The capture to save: with areas to hide, one that never held what they cover.
+    private nonisolated static func image(of pending: PendingCapture, hiding areas: [Shape]) throws -> (CGImage, Data) {
+        guard !areas.isEmpty else { return (pending.image, pending.pngData) }
+        let image = try Redaction.apply(areas, to: pending.image, scale: pending.scale)
+        return (image, try AnnotationRenderer.pngData(image, scale: pending.scale))
     }
 
     /// Adds the capture to the remark, with what was drawn on it and the note as a comment.
@@ -214,19 +225,26 @@ final class EditorModel {
             windowHeight: Double(pending.pointSize.height),
             scale: pending.scale,
             imagePath: CaptureFiles.original(captureId: pending.id),
-            remarks: []
+            remarks: [],
+            hiddenAreas: canvas.hidden.map(\.shape)
         )
-        do {
-            let attached = try store.attachCapture(
-                draft, imageData: pending.pngData, to: target.id, shapes: canvas.items.map(\.shape),
-                message: note, reopen: reopen && reopenLabel != nil
-            )
-            UserDefaults.standard.set(projectId, forKey: Self.lastProjectKey)
-            isSaving = false
-            onFinish(SavedCapture(capture: attached.capture, remarks: [attached.item]))
-        } catch {
-            isSaving = false
-            errorMessage = error.localizedDescription
+        let pending = pending, shapes = canvas.items.map(\.shape), message = note
+        let reopens = reopen && reopenLabel != nil
+        Task {
+            do {
+                let imageData = try await Task.detached(priority: .userInitiated) {
+                    try Self.image(of: pending, hiding: draft.hiddenAreas).1
+                }.value
+                let attached = try store.attachCapture(
+                    draft, imageData: imageData, to: target.id, shapes: shapes, message: message, reopen: reopens
+                )
+                UserDefaults.standard.set(projectId, forKey: Self.lastProjectKey)
+                isSaving = false
+                onFinish(SavedCapture(capture: attached.capture, remarks: [attached.item]))
+            } catch {
+                isSaving = false
+                errorMessage = error.localizedDescription
+            }
         }
     }
 

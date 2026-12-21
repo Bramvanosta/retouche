@@ -38,12 +38,14 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
         _ pending: PendingCapture,
         store: RetoucheStore,
         shapes: [RetoucheCore.Shape] = [],
+        hidden: [RetoucheCore.Shape] = [],
         suggested: RemarkItem? = nil,
         attach: Bool = false,
         activate: Bool = true
     ) {
         let model = EditorModel(pending: pending, store: store, suggested: suggested, attach: attach)
         model.canvas.items = shapes.map { DraftAnnotation(shape: $0) }
+        model.canvas.hidden = hidden.map { DraftAnnotation(shape: $0) }
         let panel = EditorPanel(
             contentRect: NSRect(origin: .zero, size: Self.contentSize(for: pending.pointSize)),
             styleMask: [.titled, .closable, .resizable, .fullSizeContentView],

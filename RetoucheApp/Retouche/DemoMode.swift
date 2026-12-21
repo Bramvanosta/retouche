@@ -8,6 +8,7 @@ import SwiftUI
 /// to look at them without Screen Recording. Set `RETOUCHE_DEMO_CAPTURE` to an image file (`RETOUCHE_DEMO_NO_CONTEXT=1`: as New Remark from Image opens it), and optionally
 /// `RETOUCHE_DEMO_SHAPES` to a JSON array of shapes (`[{"type":"pin","x":0.5,"y":0.5}]`) and
 /// `RETOUCHE_DEMO_OFFSCREEN=1` to keep the window off the screens and the app in the background.
+/// `RETOUCHE_DEMO_HIDDEN` takes the areas to hide, as `RETOUCHE_DEMO_SHAPES`.
 /// `RETOUCHE_DEMO_ATTACH=MA-1` opens it as if the review window showed that remark.
 /// `RETOUCHE_DEMO_MENU=1` prints the menu bar menu as it opens.
 /// Use it with `RETOUCHE_HOME`, so it does not touch your data.
@@ -64,8 +65,10 @@ enum DemoMode {
         guard let path = environment["RETOUCHE_DEMO_CAPTURE"],
               var pending = try? ImageImport.pending(from: URL(fileURLWithPath: path))
         else { return }
-        let shapes = environment["RETOUCHE_DEMO_SHAPES"]
-            .flatMap { try? JSONDecoder().decode([RetoucheCore.Shape].self, from: Data($0.utf8)) } ?? []
+        func shapes(_ name: String) -> [RetoucheCore.Shape] {
+            environment[name]
+                .flatMap { try? JSONDecoder().decode([RetoucheCore.Shape].self, from: Data($0.utf8)) } ?? []
+        }
         if environment["RETOUCHE_DEMO_NO_CONTEXT"] != "1" {
             pending = PendingCapture(
                 id: pending.id, image: pending.image, pngData: pending.pngData,
@@ -79,7 +82,10 @@ enum DemoMode {
             let store = try SharedStore.open()
             // `RETOUCHE_DEMO_ATTACH=MA-1`: as if the review window showed that remark.
             let suggested = try environment["RETOUCHE_DEMO_ATTACH"].map { try store.detail(of: $0).item }
-            editor.show(pending, store: store, shapes: shapes, suggested: suggested, attach: suggested != nil, activate: !offscreen)
+            editor.show(
+                pending, store: store, shapes: shapes("RETOUCHE_DEMO_SHAPES"), hidden: shapes("RETOUCHE_DEMO_HIDDEN"),
+                suggested: suggested, attach: suggested != nil, activate: !offscreen
+            )
             if offscreen, let window = editor.window {
                 window.setFrameOrigin(NSPoint(x: -20000, y: 0))
                 print("Demo window \(window.windowNumber)")

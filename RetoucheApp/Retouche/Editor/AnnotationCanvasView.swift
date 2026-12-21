@@ -78,11 +78,15 @@ struct AnnotationCanvasView: View {
     // MARK: - Drawing
 
     private func draw(in context: inout GraphicsContext, width: Double, height: Double) {
+        let preview = model.canvas.preview(width: width, height: height)
+        for area in model.canvas.hidden.map(\.shape) + (model.canvas.isHiding ? [preview].compactMap { $0 } : []) {
+            hide(area, in: &context, width: width, height: height)
+        }
         for (index, item) in model.canvas.items.enumerated() {
             ShapeDrawing.draw(item.shape.layout(width: width, height: height), number: index + 1,
                               selected: item.id == model.canvas.selectedID, in: &context)
         }
-        if let preview = model.canvas.preview(width: width, height: height) {
+        if let preview, !model.canvas.isHiding {
             ShapeDrawing.draw(preview.layout(width: width, height: height), number: model.canvas.items.count + 1,
                               selected: false, in: &context)
         }
@@ -90,6 +94,17 @@ struct AnnotationCanvasView: View {
             let rect = CGRect(x: handle.point.x - 4, y: handle.point.y - 4, width: 8, height: 8)
             context.fill(Path(rect), with: .color(.white))
             context.stroke(Path(rect), with: .color(ShapeDrawing.accent), lineWidth: 1.5)
+        }
+    }
+
+    /// The mosaic the saved image gets.
+    private func hide(_ area: RetoucheCore.Shape, in context: inout GraphicsContext, width: Double, height: Double) {
+        let average = Redaction.averageColor(of: area, in: model.pending.image)
+        let unit = width / max(Double(model.pending.pointSize.width), 1)
+        for cell in Redaction.cells(for: area, width: width, height: height, unit: unit) {
+            // A hair larger, so no line of the capture shows between two cells.
+            let rect = CGRect(x: cell.rect.x, y: cell.rect.y, width: cell.rect.width, height: cell.rect.height)
+            context.fill(Path(rect.insetBy(dx: -0.25, dy: -0.25)), with: .color(Color(cgColor: Redaction.color(average, shade: cell.shade))))
         }
     }
 }
