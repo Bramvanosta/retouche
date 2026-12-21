@@ -151,6 +151,13 @@ enum Schema {
             }
         }
 
+        // What an attached capture is for: the window as it is after a fix.
+        migrator.registerMigration("v7-attachment-role") { db in
+            try db.alter(table: "remark_event") { t in
+                t.add(column: "role", .text)
+            }
+        }
+
         return migrator
     }
 }

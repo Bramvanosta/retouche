@@ -23,6 +23,7 @@ extension RetoucheStore {
         to id: String,
         shapes: [Shape] = [],
         message: String? = nil,
+        role: AttachmentRole? = nil,
         reopen: Bool = false,
         dataDirectory: URL = RetoucheStore.defaultDirectory()
     ) throws -> AttachedCapture {
@@ -55,6 +56,7 @@ extension RetoucheStore {
                     createdAt: draft.createdAt
                 )
                 event.captureId = capture.id
+                event.role = role
                 event.shapes = shapes.isEmpty ? nil : shapes
                 try event.insert(db)
                 var changes: [SyncRecordID] = [.capture(capture.id), .event(event.uuid)]

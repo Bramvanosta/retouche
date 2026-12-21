@@ -81,6 +81,12 @@ public enum EventKind: String, Codable, Hashable, Sendable {
     case triage
 }
 
+/// What an attached capture is for, when it is not just more to look at.
+public enum AttachmentRole: String, Codable, Hashable, Sendable {
+    /// The same window as the remark's capture, taken again while checking the fix.
+    case after
+}
+
 /// One entry in a remark's history.
 public struct RemarkEvent: Codable, Hashable, Sendable, Identifiable {
     public var id: Int64?
@@ -103,6 +109,8 @@ public struct RemarkEvent: Codable, Hashable, Sendable, Identifiable {
     public var captureId: String? = nil
     /// What the user drew on the attached capture.
     public var shapes: [Shape]? = nil
+    /// What the attached capture is for.
+    public var role: AttachmentRole? = nil
     /// How the remark is sorted from then on: set when it is created, or changed later.
     public var triage: RemarkTriage? = nil
 }
@@ -112,6 +120,7 @@ public struct RemarkEvent: Codable, Hashable, Sendable, Identifiable {
 extension RemarkStatus: DatabaseValueConvertible {}
 extension Author: DatabaseValueConvertible {}
 extension EventKind: DatabaseValueConvertible {}
+extension AttachmentRole: DatabaseValueConvertible {}
 
 /// snake_case columns in the database, camelCase properties in the code.
 public protocol SnakeCaseRecord: FetchableRecord, EncodableRecord {}

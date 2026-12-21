@@ -108,6 +108,26 @@ struct WindowPickerTests {
         }
         #expect(WindowPickError.noWindow(appName: "Finder").description.hasPrefix("Finder has no window"))
     }
+
+    @Test("The window captured before: same title first, then on screen, then the closest size; never another app's")
+    func matches() {
+        func window(_ id: UInt32, _ name: String?, _ width: Double, pid: Int32 = 5, onScreen: Bool = true, layer: Int = 0) -> WindowInfo {
+            WindowInfo(
+                id: id, ownerPID: pid, name: name, layer: layer,
+                bounds: WindowBounds(x: 0, y: 0, width: width, height: 600), isOnScreen: onScreen
+            )
+        }
+        let windows = [
+            window(1, "Other", 1000), window(2, "Other", 790), window(3, "Invoices", 500, onScreen: false),
+            window(4, "Invoices", 800, pid: 6), window(5, "Invoices", 800, layer: 3), window(6, "Other", 800, onScreen: false),
+            window(7, "Other", 20),
+        ]
+        func ids(_ title: String?) -> [UInt32] {
+            WindowPicker.matches(in: windows, pids: [5], title: title, width: 800, height: 600).map(\.id)
+        }
+        #expect(ids("Invoices") == [3, 2, 1, 6])
+        #expect(ids(nil) == [2, 1, 6, 3])
+    }
 }
 
 @Suite("Browser URL scripts")

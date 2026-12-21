@@ -133,3 +133,33 @@ public enum WindowPicker {
         return window
     }
 }
+
+extension WindowPicker {
+    /// The windows of the apps `pids` that could be the one captured before, the best first: with the
+    /// same title, then on screen, then of the closest size, then the frontmost.
+    ///
+    /// Windows of other Spaces count: the user looks at Retouche, not at the window to check.
+    public static func matches(
+        in windows: [WindowInfo],
+        pids: Set<Int32>,
+        title: String?,
+        width: Double,
+        height: Double
+    ) -> [WindowInfo] {
+        func rank(_ window: WindowInfo) -> (Int, Int, Double) {
+            let sameTitle = title != nil && window.name == title
+            let gap = abs(window.bounds.width - width) + abs(window.bounds.height - height)
+            return (sameTitle ? 0 : 1, window.isOnScreen ? 0 : 1, gap.rounded())
+        }
+        return windows.enumerated()
+            .filter { _, window in
+                pids.contains(window.ownerPID) && window.layer == 0 && window.alpha > 0
+                    && window.bounds.width >= minimumSize && window.bounds.height >= minimumSize
+            }
+            .sorted { a, b in
+                let (x, y) = (rank(a.element), rank(b.element))
+                return x == y ? a.offset < b.offset : x < y
+            }
+            .map(\.element)
+    }
+}

@@ -249,6 +249,14 @@ public struct RetoucheTools: Sendable {
         events.filter { $0.kind == .attachment }.compactMap { event in
             guard let captureId = event.captureId, let url = attachmentFile(captureId) else { return nil }
             let comment = event.body.map { " Their comment: \($0)" } ?? ""
+            if event.role == .after {
+                return ImageFile(
+                    kind: "after",
+                    title: "After, \(format(event.createdAt))",
+                    description: "The same window, captured again by the user while checking the fix.\(comment)",
+                    url: url
+                )
+            }
             return ImageFile(
                 kind: "attachment",
                 title: "Capture attached \(format(event.createdAt))",

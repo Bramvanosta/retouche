@@ -335,6 +335,7 @@ extension RetoucheStore {
             if let files = event.files { fields["files"] = .strings(files) }
             set("commitSha", event.commitSha)
             set("captureId", event.captureId)
+            set("role", event.role?.rawValue)
             if let shapes = event.shapes { fields["shapes"] = .string(try json(shapes)) }
             if let triage = event.triage { fields["triage"] = .string(try json(triage)) }
             fields["createdAt"] = .date(event.createdAt)
@@ -597,6 +598,7 @@ extension RetoucheStore {
         )
         event.uuid = uuid
         event.captureId = captureId
+        event.role = record.string("role").flatMap(AttachmentRole.init(rawValue:))
         event.shapes = decodeJSON([Shape].self, record.string("shapes"))
         event.triage = decodeJSON(RemarkTriage.self, record.string("triage"))
         try event.insert(db)

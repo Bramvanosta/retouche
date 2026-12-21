@@ -160,7 +160,8 @@ struct AttachmentTests {
 
         let shapes: [Shape] = [.pin(x: 0.2, y: 0.8)]
         let attached = try store.attachCapture(
-            try draft(store, at: at(10)), imageData: image, to: id, shapes: shapes, message: "Here", dataDirectory: folder
+            try draft(store, at: at(10)), imageData: image, to: id, shapes: shapes, message: "Here", role: .after,
+            dataDirectory: folder
         )
         let records = try store.pendingSyncChanges().compactMap { try store.syncRecord(for: $0.id) }
         #expect(Set(records.map(\.id.type)) == [.capture, .event])
@@ -173,7 +174,7 @@ struct AttachmentTests {
         #expect(result.capturesToRender == [attached.capture.id])
         let event = try #require(try other.detail(of: id).events.last)
         #expect(event.kind == .attachment && event.captureId == attached.capture.id && event.shapes == shapes)
-        #expect(event.body == "Here")
+        #expect(event.body == "Here" && event.role == .after)
     }
 
     @Test("An archive carries attachments, under the key the project gets")
