@@ -123,6 +123,7 @@ struct DetectionRuleTests {
         #expect(BrowserKind(bundleId: "com.apple.Safari") == .safari)
         #expect(BrowserKind(bundleId: "company.thebrowser.Browser") == .chromium)
         #expect(BrowserKind(bundleId: "org.mozilla.firefox") == .firefox)
+        #expect(BrowserKind(bundleId: "app.zen-browser.zen") == .firefox)
         #expect(BrowserKind(bundleId: "com.example.myapp") == nil)
     }
 

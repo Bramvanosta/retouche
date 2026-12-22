@@ -31,9 +31,9 @@
 //   asks (`ditto -c -k --sequesterRsrc --keepParent`). Its EdDSA signature is
 //   scripts/sparkle-eddsa.mjs's, in a step of its own.
 //
-// The code the app carries is known (NESTED): retouche-mcp, and Sparkle's
-// framework with its helpers, signed in the order Sparkle's documentation
-// gives. Any other Mach-O file in the app, or one of these missing, stops
+// The code the app carries is known (NESTED): retouche-mcp, the Safari extension
+// with its own entitlements, and Sparkle's framework with its helpers, signed in
+// the order Sparkle's documentation gives. Any other Mach-O file in the app, or one of these missing, stops
 // the signature rather than shipping code nobody signed on purpose.
 import { spawnSync } from "node:child_process"
 import {
@@ -66,6 +66,8 @@ export const RELEASE_ENTITLEMENTS = join(
   "Retouche",
   "Retouche-DeveloperID.entitlements",
 )
+/** The entitlements of the Safari extension, in a release or not: its sandbox. */
+export const SAFARI_ENTITLEMENTS = join(REPO, "RetoucheApp", "RetoucheSafari", "RetoucheSafari.entitlements")
 /** Where a release carries its provisioning profile. */
 export const PROFILE = "Contents/embedded.provisionprofile"
 /** Notarization waits this long for Apple's answer, per submission. */
@@ -109,6 +111,11 @@ export const NESTED = [
     path: "Contents/MacOS/retouche-mcp",
     code: ["Contents/MacOS/retouche-mcp"],
     identifier: "retouche-mcp",
+  },
+  {
+    path: "Contents/PlugIns/RetoucheSafari.appex",
+    code: ["Contents/PlugIns/RetoucheSafari.appex/Contents/MacOS/RetoucheSafari"],
+    entitlements: SAFARI_ENTITLEMENTS,
   },
 ]
 
@@ -331,11 +338,12 @@ export function nestedCode(app) {
   return NESTED.map((n) => ({ ...n, path: join(app, n.path) }))
 }
 
-/** Refuses an app whose main executable or retouche-mcp is not universal. */
+/** Refuses an app whose main executable, retouche-mcp or Safari extension is not universal. */
 export function checkUniversal(app, { env } = {}) {
   for (const rel of [
     join("Contents", "MacOS", plistValue(app, "CFBundleExecutable")),
     "Contents/MacOS/retouche-mcp",
+    "Contents/PlugIns/RetoucheSafari.appex/Contents/MacOS/RetoucheSafari",
   ]) {
     const archs = run("lipo", ["-archs", join(app, rel)], { env }).stdout.trim().split(/\s+/)
     const missing = ARCHS.filter((a) => !archs.includes(a))
@@ -495,19 +503,24 @@ export function releaseProblems(
     if (p !== dmg && !/flags=0x[0-9a-f]*\(runtime\)/.test(d.text))
       problems.push(`${basename(p)}: no hardened runtime`)
   }
-  const wanted = parsePlist(readFileSync(entitlements, "utf8"))
-  const printed = said("codesign", ["-d", "--entitlements", "-", "--xml", app]).text
-  let signed = {}
-  try {
-    signed = printed.includes("<plist") ? parsePlist(printed.slice(printed.indexOf("<plist"))) : {}
-  } catch {}
-  if (canonical(signed) !== canonical(wanted)) {
-    const keys = (e) => Object.keys(e).sort().join(", ") || "none"
-    problems.push(
-      keys(signed) === keys(wanted)
-        ? `the app's entitlements are ${canonical(signed)}, not ${canonical(wanted)}`
-        : `the app's entitlements are ${keys(signed)}, not ${keys(wanted)}`,
-    )
+  for (const [what, path, file] of [
+    ["app", app, entitlements],
+    ...NESTED.filter((n) => n.entitlements).map((n) => [basename(n.path), join(app, n.path), n.entitlements]),
+  ]) {
+    const wanted = parsePlist(readFileSync(file, "utf8"))
+    const printed = said("codesign", ["-d", "--entitlements", "-", "--xml", path]).text
+    let signed = {}
+    try {
+      signed = printed.includes("<plist") ? parsePlist(printed.slice(printed.indexOf("<plist"))) : {}
+    } catch {}
+    if (canonical(signed) !== canonical(wanted)) {
+      const keys = (e) => Object.keys(e).sort().join(", ") || "none"
+      problems.push(
+        keys(signed) === keys(wanted)
+          ? `the ${what}'s entitlements are ${canonical(signed)}, not ${canonical(wanted)}`
+          : `the ${what}'s entitlements are ${keys(signed)}, not ${keys(wanted)}`,
+      )
+    }
   }
   if (!existsSync(join(app, PROFILE))) problems.push(`the app has no ${PROFILE}`)
   const gatekeeper = [

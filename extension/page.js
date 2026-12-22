@@ -146,16 +146,31 @@
     return list;
   }
 
+  // The window in points, whatever the page's zoom, which every browser counts its own way.
+  function geometry(zoom) {
+    if (typeof mozInnerScreenX === "number") {
+      // Firefox: the window's size and place are in the page's own pixels, and it tells where the page starts.
+      return {
+        outerWidth: outerWidth * zoom, outerHeight: outerHeight * zoom,
+        offsetX: (mozInnerScreenX - screenX) * zoom, offsetY: (mozInnerScreenY - screenY) * zoom,
+      };
+    }
+    return {
+      outerWidth, outerHeight,
+      offsetX: mouse ? mouse.sx - screenX - mouse.cx * zoom : undefined,
+      offsetY: mouse ? mouse.sy - screenY - mouse.cy * zoom : undefined,
+    };
+  }
+
   Object.defineProperty(window, "__retouche", {
     value: Object.freeze({
       snapshot(zoom) {
         const now = Date.now();
         return {
           url: location.href,
-          devicePixelRatio,
-          outerWidth, outerHeight, innerWidth, innerHeight,
-          offsetX: mouse ? mouse.sx - screenX - mouse.cx * zoom : undefined,
-          offsetY: mouse ? mouse.sy - screenY - mouse.cy * zoom : undefined,
+          title: document.title,
+          zoom, devicePixelRatio, innerWidth, innerHeight,
+          ...geometry(zoom),
           elements: elements(),
           errors: errors.map(({ time, message, source }) => ({ at: (time - now) / 1000, message, source })),
         };

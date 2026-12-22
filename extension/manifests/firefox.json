@@ -1,0 +1,65 @@
+{
+  "manifest_version": 3,
+  "name": "Retouche",
+  "version": "0.1.0",
+  "description": "Tells Retouche, on this Mac, which element of the page a remark points at.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "extension@app.retouche",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    }
+  },
+  "permissions": [
+    "nativeMessaging",
+    "scripting",
+    "alarms",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "http://localhost/*",
+    "https://localhost/*",
+    "http://127.0.0.1/*",
+    "https://127.0.0.1/*",
+    "http://*.localhost/*",
+    "https://*.localhost/*",
+    "http://*.test/*",
+    "https://*.test/*"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://localhost/*",
+        "https://localhost/*",
+        "http://127.0.0.1/*",
+        "https://127.0.0.1/*",
+        "http://*.localhost/*",
+        "https://*.localhost/*",
+        "http://*.test/*",
+        "https://*.test/*"
+      ],
+      "js": [
+        "page.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    }
+  ],
+  "action": {
+    "default_title": "Retouche",
+    "default_popup": "popup.html"
+  }
+}

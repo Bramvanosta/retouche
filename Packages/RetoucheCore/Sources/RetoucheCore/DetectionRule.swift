@@ -240,7 +240,8 @@ public enum BrowserKind: String, Hashable, Sendable {
     case safari
     /// `URL of active tab of front window`
     case chromium
-    /// Firefox does not expose the URL: the app falls back on the window title.
+    /// Firefox and Zen do not expose the URL: it comes from the browser extension, or the app falls
+    /// back on the window title.
     case firefox
 
     public init?(bundleId: String) {
@@ -251,7 +252,8 @@ public enum BrowserKind: String, Hashable, Sendable {
              "com.brave.browser", "company.thebrowser.browser", "com.vivaldi.vivaldi",
              "com.operasoftware.opera", "org.chromium.chromium":
             self = .chromium
-        case "org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition", "org.mozilla.nightly":
+        case "org.mozilla.firefox", "org.mozilla.firefoxdeveloperedition", "org.mozilla.nightly",
+             "app.zen-browser.zen":
             self = .firefox
         default:
             return nil

@@ -77,13 +77,16 @@ final class CaptureController {
                 async let url = BrowserURLReader.url(bundleId: bundleId)
                 let shot = try await ScreenCapturer.capture(windowID: target.id)
                 let address = await url
-                async let page = BrowserBridge.shared.snapshot(of: address)
+                let title = shot.title.nonEmpty ?? target.name.nonEmpty
+                async let asked = BrowserBridge.shared.snapshot(bundleId: bundleId, url: address, windowTitle: title)
                 let png = try AnnotationRenderer.pngData(shot.image, scale: shot.scale)
+                let page = await asked
                 let context = CaptureContext(
                     appName: appName,
                     bundleId: bundleId,
-                    windowTitle: shot.title.nonEmpty ?? target.name.nonEmpty,
-                    url: address
+                    windowTitle: title,
+                    // Firefox gives its address through the extension only.
+                    url: address ?? page?.url
                 )
                 Self.logger.notice("Captured \(appName ?? "?", privacy: .public) in \(ContinuousClock.now - startedAt, privacy: .public)")
                 onCapture(PendingCapture(
@@ -96,7 +99,7 @@ final class CaptureController {
                     sourcePID: app?.processIdentifier,
                     startedAt: startedAt,
                     clip: clip,
-                    page: await page
+                    page: page
                 ))
             } catch {
                 Self.showError(error)

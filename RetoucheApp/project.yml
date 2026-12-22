@@ -36,6 +36,7 @@ targets:
         type: folder
         buildPhase: none
     dependencies:
+      - target: RetoucheSafari
       - package: RetoucheCore
       - package: KeyboardShortcuts
       - package: Sparkle
@@ -43,12 +44,38 @@ targets:
       base:
         INFOPLIST_FILE: Retouche/Info.plist
     postBuildScripts:
-      - name: Copy the browser extension
-        script: 'rm -rf "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/BrowserExtension" && ditto "$SRCROOT/../extension" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/BrowserExtension"'
+      - name: Embed the browser extension, for Chrome and for Firefox
+        script: '"$SRCROOT/scripts/embed-extension.sh" chromium firefox'
         basedOnDependencyAnalysis: false
       # retouche-mcp in Contents/MacOS, where the plugin looks for it by default.
       - name: Embed retouche-mcp
         script: '"$SRCROOT/scripts/embed-mcp.sh"'
+        basedOnDependencyAnalysis: false
+
+  # The same extension for Safari, which takes it from the app: its native part, sandboxed.
+  RetoucheSafari:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: RetoucheSafari
+        excludes:
+          - Info.plist
+    dependencies:
+      - sdk: SafariServices.framework
+    settings:
+      base:
+        INFOPLIST_FILE: RetoucheSafari/Info.plist
+        PRODUCT_NAME: RetoucheSafari
+        PRODUCT_BUNDLE_IDENTIFIER: $(inherited).Safari
+        CODE_SIGN_ENTITLEMENTS: RetoucheSafari/RetoucheSafari.entitlements
+        # Nothing here needs a provisioning profile, with iCloud or without.
+        CODE_SIGN_STYLE: Manual
+        ENABLE_APP_SANDBOX: true
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        SKIP_INSTALL: true
+    postBuildScripts:
+      - name: Embed the browser extension
+        script: '"$SRCROOT/scripts/embed-extension.sh" safari'
         basedOnDependencyAnalysis: false
 
 schemes:

@@ -129,14 +129,20 @@ enum DemoMode {
     }
 
     /// `RETOUCHE_DEMO_PAGE=<url>` waits for a browser with the extension to have this page in front,
-    /// then prints what it tells.
+    /// then prints what it tells. With `RETOUCHE_DEMO_BROWSER=<bundle ID>`, that browser only; Firefox
+    /// takes the window's title in place of the address.
     static func askPageIfRequested() {
-        guard let url = ProcessInfo.processInfo.environment["RETOUCHE_DEMO_PAGE"] else { return }
+        let environment = ProcessInfo.processInfo.environment
+        guard let page = environment["RETOUCHE_DEMO_PAGE"] else { return }
+        let bundleId = environment["RETOUCHE_DEMO_BROWSER"]
+        let byTitle = bundleId.flatMap(BrowserKind.init(bundleId:)) == .firefox
         Task {
             for _ in 0..<30 {
                 try? await Task.sleep(for: .seconds(1))
-                guard let page = await BrowserBridge.shared.snapshot(of: url) else { continue }
-                print("Page: \(page.elements.count) elements, \(page.errors.count) errors, ratio \(page.devicePixelRatio), outer \(page.outerWidth)×\(page.outerHeight), inner \(page.innerWidth)×\(page.innerHeight)")
+                guard let page = await BrowserBridge.shared.snapshot(
+                    bundleId: bundleId, url: byTitle ? nil : page, windowTitle: byTitle ? page : nil
+                ) else { continue }
+                print("Page: \(page.url), \(page.elements.count) elements, \(page.errors.count) errors, ratio \(page.devicePixelRatio), outer \(page.outerWidth)×\(page.outerHeight), inner \(page.innerWidth)×\(page.innerHeight), offset \(page.offsetX ?? -1), \(page.offsetY ?? -1)")
                 for element in page.elements.suffix(6) { print("  \(element.element)") }
                 for error in page.errors { print("  \(error)") }
                 return

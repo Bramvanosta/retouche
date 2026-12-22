@@ -61,7 +61,8 @@ xcodebuild -project "$project" -scheme Retouche -configuration Release \
   build
 
 app=RetoucheApp/build/Build/Products/Release/Retouche.app
-for binary in "$app/Contents/MacOS/Retouche" "$app/Contents/MacOS/retouche-mcp"; do
+for binary in "$app/Contents/MacOS/Retouche" "$app/Contents/MacOS/retouche-mcp" \
+  "$app/Contents/PlugIns/RetoucheSafari.appex/Contents/MacOS/RetoucheSafari"; do
   archs=" $(lipo -archs "$binary") "
   for arch in arm64 x86_64; do
     case "$archs" in *" $arch "*) ;; *) die "$binary is not universal:$archs" ;; esac

@@ -7,9 +7,9 @@ import RetoucheCore
 /// it by closing them. The app listens on a socket in the data folder; while it is not running,
 /// the relay waits for it.
 public enum BrowserRelay {
-    /// The browser gives the extension's address as the first argument.
+    /// Chrome gives the extension's address as the first argument, Firefox its ID as the second.
     public static func isRequested(_ arguments: [String]) -> Bool {
-        arguments.dropFirst().contains { $0.hasPrefix("chrome-extension://") }
+        arguments.dropFirst().contains { $0.hasPrefix("chrome-extension://") || $0 == BrowserLink.firefoxExtensionID }
     }
 
     #if canImport(Darwin)

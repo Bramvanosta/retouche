@@ -34,6 +34,7 @@ import {
   RELEASE_ENTITLEMENTS,
   RELEASE_ENV,
   renderEntitlements,
+  SAFARI_ENTITLEMENTS,
   signRelease,
   updateArchiveName,
 } from "./sign-macos.mjs"
@@ -112,7 +113,7 @@ function fakeProfile(dir, o) {
  * one answer otherwise: FAKE_TEAM (codesign -dvv's team), FAKE_NOTARY (the
  * notarization status), FAKE_SPCTL (Gatekeeper's source), FAKE_VERIFY=fail,
  * FAKE_ENTITLEMENTS (what codesign -d --entitlements prints, otherwise the
- * entitlements the app was signed with), FAKE_ARCHS
+ * entitlements that code was signed with), FAKE_ARCHS
  * (what lipo says), FAKE_BUSY (how many hdiutil runs say "Resource busy"
  * first), FAKE_HDIUTIL_ERROR.
  */
@@ -126,9 +127,9 @@ if (argv[0] === "-dvv") {
   console.error("CodeDirectory v=20500 size=1 flags=0x10000(runtime) hashes=1+1")
 }
 if (argv[0] === "--force" && argv.includes("--entitlements"))
-  fs.copyFileSync(argv[argv.indexOf("--entitlements") + 1], state + "/entitlements.xml")
+  fs.copyFileSync(argv[argv.indexOf("--entitlements") + 1], state + "/" + path.basename(argv.at(-1)) + ".xml")
 if (argv[0] === "-d" && argv[1] === "--entitlements")
-  process.stdout.write(env.FAKE_ENTITLEMENTS ?? fs.readFileSync(state + "/entitlements.xml", "utf8"))`,
+  process.stdout.write(env.FAKE_ENTITLEMENTS ?? fs.readFileSync(state + "/" + path.basename(argv.at(-1)) + ".xml", "utf8"))`,
     xcrun: `
 if (argv[0] === "notarytool" && argv[1] === "submit") {
   console.log(JSON.stringify({ id: "sub-1", status: env.FAKE_NOTARY || "Accepted", message: "done" }))
@@ -211,6 +212,7 @@ test("a release: inside-out in Sparkle's order, the Developer ID from the job's 
     [...base, x(`${SPARKLE}/Versions/B/Updater.app`)],
     [...base, x(SPARKLE)],
     [...base, "--identifier", "retouche-mcp", x("Contents/MacOS/retouche-mcp")],
+    [...base, "--entitlements", SAFARI_ENTITLEMENTS, x("Contents/PlugIns/RetoucheSafari.appex")],
     [...base, "--entitlements", appEntitlements(fakes.calls(), app), app],
     ["--force", "--sign", id, "--timestamp", "--keychain", kc, dmg],
   ])
@@ -290,7 +292,10 @@ test("the final checks: deep strict verify, the team on every signature, the ent
     argvOf(calls, "codesign", "-dvv").map((a) => a[1]),
     [...NESTED.map((i) => join(app, i.path)), app, dmg],
   )
-  assert.deepEqual(argvOf(calls, "codesign", "-d"), [["-d", "--entitlements", "-", "--xml", app]])
+  assert.deepEqual(
+    argvOf(calls, "codesign", "-d"),
+    [app, join(app, "Contents/PlugIns/RetoucheSafari.appex")].map((p) => ["-d", "--entitlements", "-", "--xml", p]),
+  )
   assert.deepEqual(argvOf(calls, "spctl"), [
     ["--assess", "--type", "execute", "-vv", app],
     ["--assess", "--type", "open", "--context", "context:primary-signature", "-vv", dmg],
@@ -311,7 +316,7 @@ test("each check bites: another team, Gatekeeper without notarization, a failed 
     [{ FAKE_NOTARY: "Invalid" }, /notarization of Retouche-notarize\.zip: Invalid/],
     [
       { FAKE_ENTITLEMENTS: "<plist><dict></dict></plist>" },
-      /entitlements are none, not com\.apple\.application-identifier, .*com\.apple\.security\.automation\.apple-events/,
+      /the app's entitlements are none, not com\.apple\.application-identifier, .*com\.apple\.security\.automation\.apple-events[\s\S]*the RetoucheSafari\.appex's entitlements are none, not com\.apple\.security\.app-sandbox/,
     ],
     [
       {

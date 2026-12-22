@@ -50,6 +50,43 @@ struct PageSnapshotTests {
         #expect(!page.matches(url: "http://localhost:3001/invoices") && !page.matches(url: "http://localhost:3000/") && !page.matches(url: nil))
     }
 
+    @Test("The browser's own zoom wins over the ratio, which not every browser counts it in")
+    func browserZoom() {
+        var page = snapshot(zoom: 1.5)
+        page.devicePixelRatio = 2
+        #expect(selector(.pin(x: 0.15, y: 0.3), page) != "button > span")
+        page.zoom = 1.5
+        #expect(selector(.pin(x: 0.15, y: 0.3), page) == "button > span")
+    }
+
+    @Test("Firefox does not give its address: the title of its window tells the page, in that browser only")
+    func answers() {
+        var page = snapshot()
+        page.title = "My  Invoices"
+        let answer = BrowserLink.Response(id: "1", browser: "firefox", snapshot: page)
+        for title in ["My Invoices", "My Invoices — Mozilla Firefox"] {
+            #expect(answer.page(of: .firefox, url: nil, windowTitle: title) != nil)
+        }
+        #expect(answer.page(of: .firefox, url: nil, windowTitle: "My Invoices 2") == nil)
+        #expect(answer.page(of: .firefox, url: nil, windowTitle: nil) == nil)
+        #expect(answer.page(of: .chromium, url: page.url, windowTitle: nil) == nil)
+        // Chrome gives its address: without it, a title is not enough.
+        #expect(BrowserLink.Response(id: "1", browser: "chromium", snapshot: page).page(of: .chromium, url: nil, windowTitle: "My Invoices") == nil)
+        #expect(BrowserLink.Response(id: "1", snapshot: page).page(of: nil, url: page.url, windowTitle: nil) != nil)
+        page.title = ""
+        #expect(!page.matches(windowTitle: ""))
+    }
+
+    @Test("Each browser is told which extension may start the relay", arguments: [
+        (BrowserKind.chromium, "allowed_origins", "chrome-extension://\(BrowserLink.chromiumExtensionID)/"),
+        (.firefox, "allowed_extensions", BrowserLink.firefoxExtensionID),
+    ])
+    func manifest(kind: BrowserKind, key: String, value: String) throws {
+        let json = try JSONSerialization.jsonObject(with: BrowserLink.manifest(relayPath: "/a/retouche-mcp", for: kind)) as? [String: Any]
+        #expect(json?[key] as? [String] == [value])
+        #expect(json?.keys.filter { $0.hasPrefix("allowed") }.count == 1)
+    }
+
     @Test("Messages are cut out of a stream, whole ones only, and an absurd length is refused")
     func framing() throws {
         let stream = BrowserLink.frame(Data("one".utf8)) + BrowserLink.frame(Data()) + BrowserLink.frame(Data("three".utf8))

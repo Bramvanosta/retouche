@@ -55,8 +55,12 @@ public struct PageSnapshot: Codable, Hashable, Sendable {
     }
 
     public var url: String
+    /// The page's title. Firefox does not give its address: its window's title tells the page.
+    public var title: String?
     /// Physical pixels per CSS pixel: the display's scale times the page's zoom.
     public var devicePixelRatio: Double
+    /// The page's zoom, as the browser gives it: 1.5 for 150 %.
+    public var zoom: Double?
     /// The window, in points, and the visible part of the page, in CSS pixels.
     public var outerWidth: Double
     public var outerHeight: Double
@@ -70,12 +74,14 @@ public struct PageSnapshot: Codable, Hashable, Sendable {
     public var errors: [ConsoleError]
 
     public init(
-        url: String, devicePixelRatio: Double, outerWidth: Double, outerHeight: Double,
+        url: String, title: String? = nil, devicePixelRatio: Double, zoom: Double? = nil, outerWidth: Double, outerHeight: Double,
         innerWidth: Double, innerHeight: Double, offsetX: Double? = nil, offsetY: Double? = nil,
         elements: [Element], errors: [ConsoleError] = []
     ) {
         self.url = url
+        self.title = title
         self.devicePixelRatio = devicePixelRatio
+        self.zoom = zoom
         self.outerWidth = outerWidth
         self.outerHeight = outerHeight
         self.innerWidth = innerWidth
@@ -94,13 +100,23 @@ public struct PageSnapshot: Codable, Hashable, Sendable {
         return a.scheme == b.scheme && a.host == b.host && a.port == b.port && a.path == b.path
     }
 
+    /// Whether this is the page a window with this title shows: `Invoices`, or
+    /// `Invoices — Mozilla Firefox`.
+    public func matches(windowTitle: String?) -> Bool {
+        func words(_ text: String?) -> String {
+            (text ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        }
+        let page = words(title), window = words(windowTitle)
+        return !page.isEmpty && (window == page || window.hasPrefix(page + " — "))
+    }
+
     /// The element a shape points at, on a capture of the whole window of this size, in points.
     ///
     /// For a pin or an arrow, the smallest element under the spot. For a rectangle, the element
     /// closest to it: the one that shares the most with it.
     public func element(for shape: Shape, windowWidth: Double, windowHeight: Double, scale: Double) -> PageElement? {
-        guard scale > 0, devicePixelRatio > 0 else { return nil }
-        let zoom = devicePixelRatio / scale
+        guard scale > 0, devicePixelRatio > 0, zoom ?? 1 > 0 else { return nil }
+        let zoom = zoom ?? devicePixelRatio / scale
         // The page fills the window but for the browser's toolbar above, and borders of the same width.
         let left = offsetX ?? max(0, (outerWidth - innerWidth * zoom) / 2)
         let top = offsetY ?? max(0, outerHeight - innerHeight * zoom)
@@ -145,11 +161,20 @@ extension Rect2D {
 
 /// Messages between the app, the relay the browser starts and the extension: a length on 4 bytes,
 /// little-endian, then JSON, as browsers do with native messaging.
+///
+/// Safari starts no relay: the app speaks to the extension through Safari, and the extension's
+/// native part, which the app embeds, answers on a Mach port. Its sandbox allows no socket.
 public enum BrowserLink {
     /// The socket the app listens on, in the data folder.
     public static let socketName = "browser.sock"
-    /// The relay's name for the browsers, and the extension's ID, fixed by the key in its manifest.
+    /// The Mach port the app listens on, for its Safari extension. In the extension's entitlements too.
+    public static let portName = "app.retouche.browser"
+    /// The relay's name for the browsers.
     public static let hostName = "app.retouche.link"
+    /// The extension's ID in Chrome and its kin, fixed by the key in its manifest.
+    public static let chromiumExtensionID = "adelfdppjoaafacddejmjillecaadohc"
+    /// The extension's ID in Firefox, which its manifest gives.
+    public static let firefoxExtensionID = "extension@app.retouche"
     public static let maxMessageSize = 32_000_000
 
     /// What the app asks: the page in front.
@@ -162,7 +187,23 @@ public enum BrowserLink {
 
     public struct Response: Codable, Sendable {
         public var id: String
+        /// The kind of browser that answers, a `BrowserKind`.
+        public var browser: String?
         public var snapshot: PageSnapshot?
+
+        public init(id: String, browser: String? = nil, snapshot: PageSnapshot? = nil) {
+            self.id = id
+            self.browser = browser
+            self.snapshot = snapshot
+        }
+
+        /// The page, when it is the one captured: in a browser of this kind, at this address, or
+        /// in the window with this title for a browser that does not give its address.
+        public func page(of kind: BrowserKind?, url: String?, windowTitle: String?) -> PageSnapshot? {
+            guard let snapshot, browser == nil || kind == nil || browser == kind?.rawValue else { return nil }
+            if url != nil { return snapshot.matches(url: url) ? snapshot : nil }
+            return kind == .firefox && snapshot.matches(windowTitle: windowTitle) ? snapshot : nil
+        }
     }
 
     public static func frame(_ message: Data) -> Data {
@@ -184,16 +225,23 @@ public enum BrowserLink {
     }
 
     /// What a browser needs to start the relay: a file in its `NativeMessagingHosts` folder.
-    public static func manifest(relayPath: String, extensionID: String) throws -> Data {
+    public static func manifest(relayPath: String, for kind: BrowserKind) throws -> Data {
         struct Manifest: Encodable {
             var name = BrowserLink.hostName
             var description = "Tells Retouche which element of the page a remark points at."
             var path: String
             var type = "stdio"
-            var allowed_origins: [String]
+            var allowed_origins: [String]?
+            var allowed_extensions: [String]?
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        return try encoder.encode(Manifest(path: relayPath, allowed_origins: ["chrome-extension://\(extensionID)/"]))
+        var manifest = Manifest(path: relayPath)
+        if kind == .firefox {
+            manifest.allowed_extensions = [firefoxExtensionID]
+        } else {
+            manifest.allowed_origins = ["chrome-extension://\(chromiumExtensionID)/"]
+        }
+        return try encoder.encode(manifest)
     }
 }
