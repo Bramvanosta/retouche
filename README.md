@@ -23,7 +23,7 @@ The app lives in the menu bar: a shortcut captures the window in front, you poin
 Packages/RetoucheCore/   models, SQLite database, migrations, statuses and transitions, detection rules
 RetoucheApp/             menu bar app: capture, annotation editor, review window (XcodeGen project)
 retouche-mcp/            MCP server (retouche-mcp) and command-line tool (retouche)
-extension/               browser extension: the element and the errors of the page captured
+extension/               browser extension: the element and the errors of the page captured (Chrome, Firefox and Safari)
 plugin/                  Claude Code plugin: MCP server declaration and the /retouche commands
 .claude-plugin/          marketplace, to install the plugin from this repository
 ```
@@ -77,7 +77,7 @@ open RetoucheApp/build/Build/Products/Release/Retouche.app
 ### Use it
 
 1. At first launch, Retouche asks for the Screen Recording permission: open System Settings, turn on Retouche, come back, and quit and reopen it if macOS asks.
-2. Click the window to review, then press ⌃⌥R, or choose New Remark in the menu bar. Retouche captures that window alone, without its shadow or the cursor, at the full resolution of its display. In Safari, Chrome, Edge, Brave and Arc, it also reads the page's URL; the first time, macOS asks whether Retouche may control the browser. Firefox does not give its URL: the capture keeps the window title.
+2. Click the window to review, then press ⌃⌥R, or choose New Remark in the menu bar. Retouche captures that window alone, without its shadow or the cursor, at the full resolution of its display. In Safari, Chrome, Edge, Brave and Arc, it also reads the page's URL; the first time, macOS asks whether Retouche may control the browser. Firefox and Zen give their URL only through the browser extension (below); without it, the capture keeps the window title.
 3. The editor opens on the capture. Pick a rectangle, an arrow or a pin in its toolbar (⌘1, ⌘2, ⌘3) and draw on each spot that needs work: each shape is a numbered remark, whose note you write in the inspector on the right. Drag a shape to move it, its handles to resize it, Delete to remove it. The Context note gives the remarks a common context. Without any shape, that note is one remark on the whole window: capture, type, save.
 4. The project is the one its detection rules point to, else the last one used. Pick another or create one if needed; Retouche then offers to remember a rule (the URL's host, or the app), so the next capture goes there by itself.
 5. ⌘↩ saves, Esc cancels. The IDs of the new remarks show next to the menu bar icon for a moment.
@@ -88,7 +88,11 @@ open RetoucheApp/build/Build/Products/Release/Retouche.app
 
 **What happened before.** Turn on Keep the last 30 seconds in Settings, and a remark can show what led to it: a clip of the window for you, its key moments as images for Claude, and the steps (*Clicked “Save” (button)*, *Typed text*, *Pressed ⌘S*). The recording stays in memory, is forgotten when you change windows, and leaves out password managers; what you type is never recorded. Naming what you click and the keys you press takes the Accessibility permission; without it, clicks give their position. Hiding an area of the capture leaves the clip out, since it would show what you hid.
 
-**On web pages.** With the browser extension (Chrome, Arc, Edge, Brave), a remark says which element it points at: its selector, its React, Vue or Svelte component and its source file when the framework tells, and the errors in the console. Set it up in Settings → Browsers. It works on `localhost` and `.test` sites; its button in the browser adds another site. It sends nothing until you capture the page, only to Retouche on this Mac, and never the text of the page.
+**On web pages.** With the browser extension (Safari, Chrome, Arc, Edge, Brave, Firefox, Zen), a remark says which element it points at: its selector, its React, Vue or Svelte component and its source file when the framework tells, and the errors in the console. Set it up in Settings → Browsers. It works on `localhost` and `.test` sites; its button in the browser adds another site. It sends nothing until you capture the page, only to Retouche on this Mac, and never the text of the page.
+
+- *Safari* has the extension as soon as Retouche is installed: turn it on in Safari's settings, then allow it on the sites you work on. Safari only takes it from a signed app; for one you built without a certificate, turn on Allow unsigned extensions in Safari's Developer settings, each time Safari starts.
+- *Chrome, Arc, Edge and Brave* load it from a folder that Settings shows.
+- *Firefox* keeps only the extensions Mozilla has signed, and this one is not yet: load it from `about:debugging`, again after each restart. Zen does the same, unless you set `xpinstall.signatures.required` to `false` in `about:config`, which lets it install any unsigned extension.
 
 **Before and after.** On a remark to review, Compare with Now captures the same window again, even in another Space, and shows it next to the capture. Validate or Reopen keeps it in the remark's history. Areas hidden on the capture are hidden on the new one too.
 

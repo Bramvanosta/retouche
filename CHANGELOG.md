@@ -19,7 +19,7 @@ What changed in each release of Retouche. The release workflow reads it (docs/re
 - **Before and after.** While checking a fix, Compare with Now shows the window as it is next to the capture; validating or reopening keeps both.
 - **Checklists from a diff.** `/retouche:checklist` has Claude write what to check by hand after a change; go through it in the review window, and turn a failure into a remark.
 - **The last 30 seconds, and the steps.** Off until you turn it on in Settings: a remark can come with a clip of what led to it and the steps to reproduce it, for you and for Claude. Never what you type.
-- **A browser extension.** On a web page, a remark tells Claude the selector, the component and the source file of what it points at, and the console's errors. For Chrome, Arc, Edge and Brave, from Settings → Browsers.
+- **A browser extension.** On a web page, a remark tells Claude the selector, the component and the source file of what it points at, and the console's errors. For Safari, Chrome, Arc, Edge, Brave, Firefox and Zen, from Settings → Browsers. In Firefox and Zen, it also gives the page's URL, so the capture finds its project.
 - **Captures added to a remark.** Checking a fix, a capture can go to the remark it is about, with what you draw on it and a comment, and reopen it in the same step; Claude sees it with the remark.
 - **Remarks from a phone or a tablet.** Capture the screen of an iPhone, an iPad or an Android device connected by cable.
 - **Remarks from images.** New Remark from Image opens screenshots taken elsewhere in the editor, one after the other: the way to review an app on a Mac that cannot run Retouche.
