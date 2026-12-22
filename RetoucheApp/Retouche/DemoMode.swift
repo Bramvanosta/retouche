@@ -20,7 +20,8 @@ enum DemoMode {
         guard let id = ProcessInfo.processInfo.environment["RETOUCHE_DEMO_REVIEW"] else { return }
         let window = WindowPresenter.makeWindow(title: "Review", resizable: true, toolbar: true, content: ReviewView(model: model))
         let height = ProcessInfo.processInfo.environment["RETOUCHE_DEMO_HEIGHT"].flatMap(Double.init) ?? 820
-        window.setContentSize(NSSize(width: 1280, height: height))
+        let width = ProcessInfo.processInfo.environment["RETOUCHE_DEMO_WIDTH"].flatMap(Double.init) ?? 1280
+        window.setContentSize(NSSize(width: width, height: height))
         window.setFrameOrigin(NSPoint(x: -20000, y: 0))
         window.orderFrontRegardless()
         if id == "checklist", let checklist = try? SharedStore.open().checklists().first {

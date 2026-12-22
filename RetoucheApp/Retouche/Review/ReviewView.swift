@@ -25,26 +25,27 @@ struct ReviewView: View {
                     list
                 }
             }
+            // Each column holds its own buttons, so that they stay above it.
+            .toolbar { ToolbarItem { newRemarkMenu } }
             .navigationSplitViewColumnWidth(min: 260, ideal: 320)
         } detail: {
-            if let checklist = model.checklist, let item = model.item {
-                ChecklistItemView(model: model, checklist: checklist, item: item)
-                    .id(item.id)
-            } else if let shown = model.shown {
-                RemarkDetailView(model: model, shown: shown)
-                    .id(shown.detail.item.id)
-            } else {
-                ContentUnavailableView(model.summaries.isEmpty ? "Nothing Here" : "No Remark Selected",
-                                       systemImage: "rectangle.and.pencil.and.ellipsis")
+            Group {
+                if let checklist = model.checklist, let item = model.item {
+                    ChecklistItemView(model: model, checklist: checklist, item: item)
+                        .id(item.id)
+                } else if let shown = model.shown {
+                    RemarkDetailView(model: model, shown: shown)
+                        .id(shown.detail.item.id)
+                } else {
+                    ContentUnavailableView(model.summaries.isEmpty ? "Nothing Here" : "No Remark Selected",
+                                           systemImage: "rectangle.and.pencil.and.ellipsis")
+                }
             }
+            .toolbar { remarkButtons }
         }
         .navigationTitle(model.sourceTitle)
         .navigationSubtitle(subtitle)
         .searchable(text: $model.searchText, prompt: "ID or note")
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) { newRemarkMenu }
-            remarkButtons
-        }
         .frame(minWidth: 1000, minHeight: 620)
         .onAppear { model.start() }
         .onDisappear { model.stop() }
@@ -141,15 +142,19 @@ struct ReviewView: View {
                 }
             }
         }
-        .toolbar {
+        .safeAreaInset(edge: .top, spacing: 0) {
+            // Above the list rather than in the toolbar, which has no room for it over this column.
             if case .project = model.source {
-                ToolbarItem {
-                    Picker("Show", selection: $model.scope) {
-                        ForEach(ReviewModel.Scope.allCases) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .help("Which remarks of the project to show")
+                Picker("Show", selection: $model.scope) {
+                    ForEach(ReviewModel.Scope.allCases) { Text($0.rawValue).tag($0) }
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .help("Which remarks of the project to show")
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity)
+                .background(.bar)
             }
         }
     }
