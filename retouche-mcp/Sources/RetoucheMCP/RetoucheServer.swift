@@ -197,8 +197,9 @@ public enum RetoucheServer {
         ),
     ]
 
-    /// A server with the tools, not started yet.
-    public static func make(tools: RetoucheTools) async -> Server {
+    /// A server with the tools, not started yet. With `replaced`, the calls go to the server on disk
+    /// once an update has put another one there.
+    public static func make(tools: RetoucheTools, replaced: ReplacedServer? = nil) async -> Server {
         let server = Server(
             info: Implementation(name: name, version: version, title: "Retouche"),
             instructions: instructions
@@ -206,15 +207,18 @@ public enum RetoucheServer {
         for tool in Self.tools {
             let toolName = tool.name
             await server.addTool(tool) { arguments, _ in
-                tools.call(toolName, arguments)
+                if let replaced, replaced.isReplaced {
+                    return await replaced.call(toolName, arguments, workingDirectory: tools.workingDirectory)
+                }
+                return tools.call(toolName, arguments)
             }
         }
         return server
     }
 
     /// Serves the tools over standard input and output, until standard input closes.
-    public static func serveStdio(tools: RetoucheTools) async throws {
-        let server = await make(tools: tools)
+    public static func serveStdio(tools: RetoucheTools, replaced: ReplacedServer? = nil) async throws {
+        let server = await make(tools: tools, replaced: replaced)
         try await server.start(transport: StdioTransport())
         try await server.waitUntilFinished()
     }

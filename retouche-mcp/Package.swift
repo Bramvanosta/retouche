@@ -20,6 +20,8 @@ let package = Package(
             dependencies: [
                 .product(name: "RetoucheCore", package: "RetoucheCore"),
                 .product(name: "MCP", package: "swift-sdk"),
+                // FileDescriptor, for stdio. macOS has it in its System framework.
+                .product(name: "SystemPackage", package: "swift-system", condition: .when(platforms: [.linux])),
             ]
         ),
         .executableTarget(

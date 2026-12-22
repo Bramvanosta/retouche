@@ -204,6 +204,70 @@ struct EndToEndTests {
         #expect(all.stdout.hasPrefix("MA-1      validated         The sign-in button is too close to the field"))
     }
 
+    @Test("Once an update has replaced the server, the one still running hands it the calls")
+    func replacedServer() async throws {
+        let products = try #require(Self.products, "Build the package first: swift build")
+        let folder = try TemporaryFolder()
+        let home = try folder.make("home")
+        let repo = try folder.make("myapp")
+        try Self.retouche(["project", "add", "MA", "My App", "--repo", repo.path], home: home, in: folder.url)
+        let files = FileManager.default
+        let installed = folder.url.appendingPathComponent("retouche-mcp")
+        try files.copyItem(at: products.appendingPathComponent("retouche-mcp"), to: installed)
+
+        let toServer = Pipe(), fromServer = Pipe()
+        let server = Process()
+        server.executableURL = installed
+        server.environment = ["RETOUCHE_HOME": home.path, "CLAUDE_PROJECT_DIR": repo.path, "PATH": "/usr/bin:/bin"]
+        server.standardInput = toServer
+        server.standardOutput = fromServer
+        let exit = ProcessExit(of: server)
+        try server.run()
+        let client = Client(name: "retouche-tests", version: "1.0.0", configuration: .handshake)
+        _ = try await client.connect(transport: StdioTransport(
+            input: FileDescriptor(rawValue: fromServer.fileHandleForReading.fileDescriptor),
+            output: FileDescriptor(rawValue: toServer.fileHandleForWriting.fileDescriptor)
+        ))
+        let log = folder.url.appendingPathComponent("log")
+        func install(_ script: String) throws {
+            let update = folder.url.appendingPathComponent("update")
+            try Data("#!/bin/sh\n\(script)\n".utf8).write(to: update)
+            try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: update.path)
+            try files.removeItem(at: installed)
+            try files.moveItem(at: update, to: installed)
+        }
+
+        let before = try await client.callTool(name: "list_projects")
+        #expect(before.isError != true)
+        #expect(!files.fileExists(atPath: log.path))
+
+        // The new server: the same one, which leaves a trace.
+        try install("echo \"$@\" >> '\(log.path)'; exec '\(products.appendingPathComponent("retouche-mcp").path)' \"$@\"")
+        let after = try await client.callTool(name: "list_projects")
+        #expect(after.isError != true)
+        #expect(after.content.first?.textValue?.contains("\"key\" : \"MA\"") == true)
+        let refused = try await client.callTool(name: "get_remark", arguments: ["id": "MA-9"])
+        #expect(refused.isError == true)
+        #expect(refused.content.first?.textValue?.contains("MA-9") == true)
+        #expect(try String(contentsOf: log, encoding: .utf8) == "--project-dir \(repo.path)\n--project-dir \(repo.path)\n")
+
+        // One that does not start: an answer that says what to do, and the running one still there.
+        try install("exit 1")
+        let failed = try await client.callTool(name: "list_projects")
+        #expect(failed.isError == true)
+        #expect(failed.content.first?.textValue?.contains("/mcp") == true)
+
+        // None at all, as in the middle of an update: the running one answers.
+        try files.removeItem(at: installed)
+        #expect(try await client.callTool(name: "list_projects").isError != true)
+
+        await client.disconnect()
+        try toServer.fileHandleForWriting.close()
+        try fromServer.fileHandleForReading.close()
+        try await exit.wait()
+        #expect(server.terminationStatus == 0)
+    }
+
     @Test("retouche-mcp answers --version and --help without starting")
     func version() throws {
         let products = try #require(Self.products)

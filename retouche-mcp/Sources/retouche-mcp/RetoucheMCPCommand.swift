@@ -33,6 +33,9 @@ struct RetoucheMCPCommand {
             BrowserRelay.run(dataDirectory: RetoucheStore.defaultDirectory())
         }
         #endif
+        let replaced = ReplacedServer()
+        // Writing to a new server that has ended fails, rather than ending this one.
+        signal(SIGPIPE, SIG_IGN)
         do {
             let store = try RetoucheStore.openDefault()
             let tools = RetoucheTools(
@@ -40,7 +43,7 @@ struct RetoucheMCPCommand {
                 dataDirectory: RetoucheStore.defaultDirectory(),
                 workingDirectory: RetoucheServer.workingDirectory()
             )
-            try await RetoucheServer.serveStdio(tools: tools)
+            try await RetoucheServer.serveStdio(tools: tools, replaced: replaced)
         } catch {
             FileHandle.standardError.write(Data("retouche-mcp: \(error)\n".utf8))
             exit(1)

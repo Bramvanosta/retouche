@@ -44,7 +44,7 @@ Download the DMG of the latest release from [GitHub releases](https://github.com
 brew install --cask bramvanosta/tap/retouche
 ```
 
-The app is signed with a Developer ID and notarized by Apple. From then on it updates itself: it checks once a day, and *Check for Updates…* in its menu checks now. The Claude Code plugin finds the MCP server inside the app, at `/Applications/Retouche.app/Contents/MacOS/retouche-mcp`, so installing the app in Applications is all the plugin needs. Pre-releases come as `retouche@beta`, and a pre-release build is offered the next pre-release as well as releases.
+The app is signed with a Developer ID and notarized by Apple. From then on it updates itself: it checks once a day, and *Check for Updates…* in its menu checks now. The Claude Code plugin finds the MCP server inside the app, at `/Applications/Retouche.app/Contents/MacOS/retouche-mcp`, so installing the app in Applications is all the plugin needs. A Claude Code session left open while the app updates hands its calls to the new server by itself. Pre-releases come as `retouche@beta`, and a pre-release build is offered the next pre-release as well as releases.
 
 To check a download: `gh attestation verify Retouche-<version>.dmg --repo Bramvanosta/retouche`.
 

@@ -11,7 +11,7 @@ What changed in each release of Retouche. The release workflow reads it (docs/re
 - **Window capture from the menu bar.** A shortcut captures the window in front and files it under the right project.
 - **An annotation editor.** Rectangles, arrows and pins on the capture, each one a numbered remark with its own note; Claude gets a close-up of each spot.
 - **A review window.** A click on the menu bar icon opens it, a right-click opens the menu. What waits for you, each project's remarks with Claude's messages and changes, and the buttons to validate, reopen, answer or discard; its + button adds a remark from the window behind it, an image or a device.
-- **An MCP server and a Claude Code plugin.** `/retouche` works through the open remarks of a repository and hands each fix back for review.
+- **An MCP server and a Claude Code plugin.** `/retouche` works through the open remarks of a repository and hands each fix back for review. A session left open keeps working when the app updates itself.
 - **A Mac app by the book.** An icon for macOS 26 (a captured window, its red frame and numbered badge, on blue) and a menu bar glyph; window toolbars, an inspector and grouped forms; settings in toolbar tabs; the remarks that wait for you at the top of the menu.
 - **iCloud sync.** Every Mac of your iCloud account has the same remarks: capture on the Mac you test on, and Claude finds them on the Mac it works on, then hands its fixes back within seconds. Turn it on in Settings → General.
 - **Bugs and impressions, categories, priorities.** Sort a remark in the editor or later in the review window. Claude takes high priorities first, and proposes options for an impression before changing the code.
