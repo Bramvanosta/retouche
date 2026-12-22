@@ -97,6 +97,22 @@ struct WindowPickerTests {
         }
     }
 
+    @Test("From the review window: the first normal window of another ordinary app, else an error")
+    func behindRetouche() throws {
+        func window(_ id: UInt32, pid: Int32, layer: Int = 0, onScreen: Bool = true, width: Double = 800) -> WindowInfo {
+            WindowInfo(id: id, ownerPID: pid, layer: layer, bounds: WindowBounds(x: 0, y: 0, width: width, height: 600), isOnScreen: onScreen)
+        }
+        // Retouche is 9, a helper 3: the other windows are a menu, a hidden one and a tiny one before 7.
+        let windows = [
+            window(1, pid: 9), window(2, pid: 3), window(3, pid: 5, layer: 25), window(4, pid: 5, onScreen: false),
+            window(5, pid: 5, width: 20), window(6, pid: 9), window(7, pid: 5), window(8, pid: 6),
+        ]
+        #expect(try WindowPicker.pickBehind(from: windows, pids: [5, 6, 9], ownPID: 9).id == 7)
+        #expect(throws: WindowPickError.nothingBehind) {
+            try WindowPicker.pickBehind(from: windows, pids: [9], ownPID: 9)
+        }
+    }
+
     @Test("An app without a normal window on screen: an error that names it")
     func noWindow() {
         #expect(throws: WindowPickError.noWindow(appName: "Dock")) {

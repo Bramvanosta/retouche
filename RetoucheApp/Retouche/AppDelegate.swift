@@ -2,10 +2,11 @@ import AppKit
 import KeyboardShortcuts
 import RetoucheCore
 
-/// The menu bar item and its menu.
+/// The menu bar item: a click opens the review window, a right-click the menu.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
+    private lazy var menu = makeMenu()
     private let capture = CaptureController()
     private let editor = EditorWindowController()
     private let review = ReviewModel()
@@ -15,7 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var flashText: String?
     private var waitingTimer: Timer?
     /// Images chosen with New Remark from Image, opened in the editor one after the other.
-    private var imagesToOpen: [URL] = []
+    private var imagesToOpen: [(url: URL, isNewRemark: Bool)] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApplication.shared.mainMenu = MainMenu.make(settings: (self, #selector(openSettings)))
@@ -24,8 +25,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let image = NSImage(named: "MenuBarIcon")
         image?.accessibilityDescription = "Retouche"
         statusItem.button?.image = image
-        statusItem.menu = makeMenu()
+        statusItem.button?.target = self
+        statusItem.button?.action = #selector(clickIcon)
+        statusItem.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         self.statusItem = statusItem
+        updateButton()
 
         capture.onMissingPermission = { [weak self] in self?.showPermission() }
         capture.onCapture = { [weak self] pending in self?.showEditor(pending) }
@@ -61,7 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DemoMode.askPageIfRequested()
         DemoMode.showDevicesIfRequested()
         DemoMode.showArchiveIfRequested()
-        if ProcessInfo.processInfo.environment["RETOUCHE_DEMO_MENU"] == "1", let menu = statusItem.menu {
+        if ProcessInfo.processInfo.environment["RETOUCHE_DEMO_MENU"] == "1" {
             // Prints the menu bar menu as it opens, waiting remarks included.
             menuNeedsUpdate(menu)
             for item in menu.items {
@@ -78,11 +82,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func showEditor(_ pending: PendingCapture) {
         // Checking a fix in the review window: the capture is offered to that remark, and goes to it
-        // by default when the remark waits for the user.
+        // by default when the remark waits for the user, unless a new one was asked for.
         let reviewed = WindowPresenter.shared.isShown(id: "review") ? review.shown?.detail.item : nil
-        let attach = reviewed.map { [.readyForReview, .needsInfo].contains($0.remark.status) } ?? false
+        let isWaiting = reviewed.map { [.readyForReview, .needsInfo].contains($0.remark.status) } ?? false
         do {
-            editor.show(pending, store: try SharedStore.open(), suggested: reviewed, attach: attach)
+            editor.show(pending, store: try SharedStore.open(), suggested: reviewed, attach: isWaiting && !pending.isNewRemark)
         } catch {
             CaptureController.showError(error)
         }
@@ -111,7 +115,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let text = flashText ?? (waitingCount > 0 ? "\(waitingCount)" : nil)
         button.title = text.map { " \($0)" } ?? ""
         button.imagePosition = text == nil ? .imageOnly : .imageLeading
-        button.toolTip = waitingCount > 0 ? "\(waitingCount) remarks wait for you" : "Retouche"
+        let waiting = waitingCount == 1 ? "1 remark waits for you" : "\(waitingCount) remarks wait for you"
+        button.toolTip = (waitingCount > 0 ? waiting : "Retouche") + "\nClick to review, right-click for the menu"
+    }
+
+    /// The review window is what the icon is for: new remarks mostly come from the shortcut.
+    @objc private func clickIcon() {
+        let event = NSApp.currentEvent
+        guard event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true else {
+            openReview()
+            return
+        }
+        // The item shows the menu while it has one, and would open it on every click if it kept it.
+        statusItem?.menu = menu
+        statusItem?.button?.performClick(nil)
+        statusItem?.menu = nil
     }
 
     /// The remarks that wait for the user, at the top of the menu, read again each time it opens.
@@ -169,7 +187,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(newRemark)
         menu.addItem(menuItem("New Remark from Image…", action: #selector(newRemarkFromImage), image: "photo"))
         menu.addItem(menuItem("New Remark from Device…", action: #selector(newRemarkFromDevice), image: "iphone"))
-        menu.addItem(menuItem("Review…", action: #selector(openReview), key: "r", image: "tray.full"))
+        menu.addItem(menuItem("Review…", action: #selector(openReview), image: "tray.full"))
         menu.addItem(.separator())
         menu.addItem(menuItem("Settings…", action: #selector(openSettings), key: ",", image: "gearshape"))
         let updates = updater.menuItem()
@@ -197,7 +215,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.main.async { [capture] in capture.start() }
     }
 
+    /// The review window's + button.
+    private func addRemark(from source: NewRemarkSource) {
+        switch source {
+        case .windowBehind: capture.start(behindRetouche: true)
+        case .image: chooseImages(isNewRemark: true)
+        case .device: showDevices(isNewRemark: true)
+        }
+    }
+
     @objc private func newRemarkFromImage() {
+        chooseImages(isNewRemark: false)
+    }
+
+    @objc private func newRemarkFromDevice() {
+        showDevices(isNewRemark: false)
+    }
+
+    private func chooseImages(isNewRemark: Bool) {
         let panel = NSOpenPanel()
         panel.title = "New Remark from Image"
         panel.message = "Choose screenshots: each one opens in the editor, one after the other."
@@ -206,14 +241,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         panel.allowsMultipleSelection = true
         NSApp.activate()
         guard panel.runModal() == .OK else { return }
-        imagesToOpen += panel.urls
+        imagesToOpen += panel.urls.map { ($0, isNewRemark) }
         openNextImage()
     }
 
-    @objc private func newRemarkFromDevice() {
+    private func showDevices(isNewRemark: Bool) {
         WindowPresenter.shared.show(id: "devices", title: "New Remark from Device") { [weak self] in
             DevicesView { pending in
                 WindowPresenter.shared.close(id: "devices")
+                var pending = pending
+                pending.isNewRemark = isNewRemark
                 self?.showEditor(pending)
             }
         }
@@ -221,9 +258,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func openNextImage() {
         guard !editor.isShown, !imagesToOpen.isEmpty else { return }
-        let url = imagesToOpen.removeFirst()
+        let (url, isNewRemark) = imagesToOpen.removeFirst()
         do {
-            showEditor(try ImageImport.pending(from: url))
+            var pending = try ImageImport.pending(from: url)
+            pending.isNewRemark = isNewRemark
+            showEditor(pending)
         } catch {
             CaptureController.showError(error, title: "Retouche could not open the image")
             openNextImage()
@@ -231,8 +270,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openReview() {
+        // Asks iCloud for news: the window shows them as they come.
+        Task { await SyncController.shared.syncNow() }
         WindowPresenter.shared.show(id: "review", title: "Review", resizable: true, toolbar: true) { [review] in
-            ReviewView(model: review)
+            ReviewView(model: review) { [weak self] in self?.addRemark(from: $0) }
         }
     }
 

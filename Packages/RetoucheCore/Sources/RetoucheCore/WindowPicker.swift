@@ -93,6 +93,8 @@ public enum WindowPickError: Error, Hashable, Sendable, CustomStringConvertible,
     case retoucheIsFrontmost
     /// The app in front has no normal window on screen, like the Finder with only the desktop.
     case noWindow(appName: String?)
+    /// Asked from the review window, with no other app's window on screen.
+    case nothingBehind
 
     public var description: String {
         switch self {
@@ -100,6 +102,8 @@ public enum WindowPickError: Error, Hashable, Sendable, CustomStringConvertible,
             "Retouche does not capture its own windows. Click the window to review, then press the shortcut."
         case let .noWindow(appName):
             "\(appName ?? "The app in front") has no window to capture. Click the window to review, then press the shortcut."
+        case .nothingBehind:
+            "There is no other window on screen. Open the window to review, then try again."
         }
     }
 
@@ -120,17 +124,27 @@ public enum WindowPicker {
         ownPID: Int32
     ) throws -> WindowInfo {
         guard frontmostPID != ownPID else { throw WindowPickError.retoucheIsFrontmost }
-        let window = windows.first { window in
-            window.ownerPID == frontmostPID
-                && window.ownerPID != ownPID
-                && window.layer == 0
-                && window.isOnScreen
-                && window.alpha > 0
-                && window.bounds.width >= minimumSize
-                && window.bounds.height >= minimumSize
+        guard let window = windows.first(where: { $0.ownerPID == frontmostPID && isNormal($0) }) else {
+            throw WindowPickError.noWindow(appName: frontmostAppName)
         }
-        guard let window else { throw WindowPickError.noWindow(appName: frontmostAppName) }
         return window
+    }
+
+    /// The first normal window behind those of Retouche (`ownPID`), when the capture is asked from
+    /// the review window. `pids`: the ordinary apps, so that no helper's window is taken.
+    public static func pickBehind(from windows: [WindowInfo], pids: Set<Int32>, ownPID: Int32) throws -> WindowInfo {
+        guard let window = windows.first(where: { $0.ownerPID != ownPID && pids.contains($0.ownerPID) && isNormal($0) }) else {
+            throw WindowPickError.nothingBehind
+        }
+        return window
+    }
+
+    private static func isNormal(_ window: WindowInfo) -> Bool {
+        window.layer == 0
+            && window.isOnScreen
+            && window.alpha > 0
+            && window.bounds.width >= minimumSize
+            && window.bounds.height >= minimumSize
     }
 }
 

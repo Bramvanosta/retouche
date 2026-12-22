@@ -11,7 +11,8 @@ struct PendingCapture: @unchecked Sendable {
     /// The window's size, in points.
     let pointSize: CGSize
     let scale: Double
-    /// The app captured, to give it the focus back when the panel closes.
+    /// The app captured, to give it the focus back when the panel closes. None when the capture was
+    /// asked from the review window: it gets the focus back.
     let sourcePID: pid_t?
     /// When the user pressed the shortcut, to measure the time to save.
     let startedAt: ContinuousClock.Instant
@@ -19,6 +20,8 @@ struct PendingCapture: @unchecked Sendable {
     var clip: RecordedClip? = nil
     /// The page, when the browser extension tells it.
     var page: PageSnapshot? = nil
+    /// Asked with the review window's + button: a new remark, even while a remark to check is shown.
+    var isNewRemark = false
 }
 
 /// From the shortcut to a capture: picks the window, captures it and reads its context.
@@ -38,7 +41,8 @@ final class CaptureController {
 
     /// Must run as soon as the shortcut is pressed, before Retouche shows anything:
     /// the window to capture is the front window of the app in front at that moment.
-    func start() {
+    /// With `behindRetouche`, asked from the review window, it is the first one behind Retouche's.
+    func start(behindRetouche: Bool = false) {
         let startedAt = ContinuousClock.now
         if isBusy() {
             bringBack()
@@ -53,15 +57,23 @@ final class CaptureController {
         let target: WindowInfo
         let app: NSRunningApplication?
         do {
-            app = NSWorkspace.shared.frontmostApplication
             let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
                 as? [[String: Any]] ?? []
-            target = try WindowPicker.pick(
-                from: list.compactMap(WindowInfo.init(dictionary:)),
-                frontmostPID: app?.processIdentifier ?? -1,
-                frontmostAppName: app?.localizedName,
-                ownPID: ProcessInfo.processInfo.processIdentifier
-            )
+            let windows = list.compactMap(WindowInfo.init(dictionary:))
+            let ownPID = ProcessInfo.processInfo.processIdentifier
+            if behindRetouche {
+                let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
+                target = try WindowPicker.pickBehind(from: windows, pids: Set(apps.map(\.processIdentifier)), ownPID: ownPID)
+                app = apps.first { $0.processIdentifier == target.ownerPID }
+            } else {
+                app = NSWorkspace.shared.frontmostApplication
+                target = try WindowPicker.pick(
+                    from: windows,
+                    frontmostPID: app?.processIdentifier ?? -1,
+                    frontmostAppName: app?.localizedName,
+                    ownPID: ownPID
+                )
+            }
         } catch {
             Self.showError(error)
             return
@@ -96,10 +108,11 @@ final class CaptureController {
                     context: context,
                     pointSize: shot.pointSize,
                     scale: shot.scale,
-                    sourcePID: app?.processIdentifier,
+                    sourcePID: behindRetouche ? nil : app?.processIdentifier,
                     startedAt: startedAt,
                     clip: clip,
-                    page: page
+                    page: page,
+                    isNewRemark: behindRetouche
                 ))
             } catch {
                 Self.showError(error)

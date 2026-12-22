@@ -2,10 +2,16 @@ import AppKit
 import RetoucheCore
 import SwiftUI
 
+/// Where a remark added with the review window's + button comes from.
+enum NewRemarkSource {
+    case windowBehind, image, device
+}
+
 /// The review window: what waits for you, the remarks of each project, and the remark shown,
 /// with its capture, its history and what you can do with it.
 struct ReviewView: View {
     @Bindable var model: ReviewModel
+    var onNewRemark: (NewRemarkSource) -> Void = { _ in }
 
     var body: some View {
         NavigationSplitView {
@@ -35,7 +41,10 @@ struct ReviewView: View {
         .navigationTitle(model.sourceTitle)
         .navigationSubtitle(subtitle)
         .searchable(text: $model.searchText, prompt: "ID or note")
-        .toolbar { remarkButtons }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) { newRemarkMenu }
+            remarkButtons
+        }
         .frame(minWidth: 1000, minHeight: 620)
         .onAppear { model.start() }
         .onDisappear { model.stop() }
@@ -46,6 +55,23 @@ struct ReviewView: View {
             return "\(model.projectName(of: checklist)) · \(checklist.remaining) of \(checklist.items.count) to check"
         }
         return model.summaries.count == 1 ? "1 remark" : "\(model.summaries.count) remarks"
+    }
+
+    private var newRemarkMenu: some View {
+        Menu {
+            Button { onNewRemark(.windowBehind) } label: {
+                Label("New Remark from Window Behind", systemImage: "camera.viewfinder")
+            }
+            Button { onNewRemark(.image) } label: {
+                Label("New Remark from Image…", systemImage: "photo")
+            }
+            Button { onNewRemark(.device) } label: {
+                Label("New Remark from Device…", systemImage: "iphone")
+            }
+        } label: {
+            Label("New Remark", systemImage: "plus")
+        }
+        .help("Add a remark: from the window behind this one, an image or a device")
     }
 
     /// Always in the toolbar, disabled without a remark shown: the filter beside them stays put.

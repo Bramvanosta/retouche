@@ -77,7 +77,7 @@ open RetoucheApp/build/Build/Products/Release/Retouche.app
 ### Use it
 
 1. At first launch, Retouche asks for the Screen Recording permission: open System Settings, turn on Retouche, come back, and quit and reopen it if macOS asks.
-2. Click the window to review, then press ⌃⌥R, or choose New Remark in the menu bar. Retouche captures that window alone, without its shadow or the cursor, at the full resolution of its display. In Safari, Chrome, Edge, Brave and Arc, it also reads the page's URL; the first time, macOS asks whether Retouche may control the browser. Firefox and Zen give their URL only through the browser extension (below); without it, the capture keeps the window title.
+2. Click the window to review, then press ⌃⌥R, or right-click the menu bar icon and choose New Remark. Retouche captures that window alone, without its shadow or the cursor, at the full resolution of its display. In Safari, Chrome, Edge, Brave and Arc, it also reads the page's URL; the first time, macOS asks whether Retouche may control the browser. Firefox and Zen give their URL only through the browser extension (below); without it, the capture keeps the window title.
 3. The editor opens on the capture. Pick a rectangle, an arrow or a pin in its toolbar (⌘1, ⌘2, ⌘3) and draw on each spot that needs work: each shape is a numbered remark, whose note you write in the inspector on the right. Drag a shape to move it, its handles to resize it, Delete to remove it. The Context note gives the remarks a common context. Without any shape, that note is one remark on the whole window: capture, type, save.
 4. The project is the one its detection rules point to, else the last one used. Pick another or create one if needed; Retouche then offers to remember a rule (the URL's host, or the app), so the next capture goes there by itself.
 5. ⌘↩ saves, Esc cancels. The IDs of the new remarks show next to the menu bar icon for a moment.
@@ -98,17 +98,19 @@ open RetoucheApp/build/Build/Products/Release/Retouche.app
 
 **Checklists.** `/retouche:checklist` in Claude Code reads a diff (a commit, a branch, or the work in progress) and writes what to check by hand. It shows up in the review window: each item passes, fails or is skipped, and after a failure the next capture becomes its remark.
 
-**Adding to a remark.** Checking a fix that still does not work: capture the window, and in the editor choose Existing Remark. The capture, with what you draw on it, and your comment join that remark's history, and Reopen sends it back to Claude in the same step (for a question, it is your answer). While the review window shows a remark waiting for you, the editor picks it by default.
+**Adding to a remark.** Checking a fix that still does not work: capture the window, and in the editor choose Existing Remark. The capture, with what you draw on it, and your comment join that remark's history, and Reopen sends it back to Claude in the same step (for a question, it is your answer). While the review window shows a remark waiting for you, the editor picks it by default; the review window's + button always starts a new remark.
 
-**From a phone or a tablet.** New Remark from Device captures the screen of an iPhone or an iPad connected by its cable, or of an Android device with USB debugging on (it uses the `adb` you have). macOS asks for the Camera permission for an iPhone or an iPad: it covers their screens, and Retouche never uses the Mac's camera. An Android capture knows the app in front, so a project's rule can match it.
+**From a phone or a tablet.** New Remark from Device, in the review window's + button or the menu bar menu, captures the screen of an iPhone or an iPad connected by its cable, or of an Android device with USB debugging on (it uses the `adb` you have). macOS asks for the Camera permission for an iPhone or an iPad: it covers their screens, and Retouche never uses the Mac's camera. An Android capture knows the app in front, so a project's rule can match it.
 
-**From an image.** To review an app on a Mac without Retouche (an older macOS, say), take its screenshots there: ⇧⌘4, then Space, then click the window, with ⌥ held to leave the shadow out. Bring them over, and choose New Remark from Image in the menu bar: each image opens in the editor in turn, at the size of the screen it was taken on.
+**From an image.** To review an app on a Mac without Retouche (an older macOS, say), take its screenshots there: ⇧⌘4, then Space, then click the window, with ⌥ held to leave the shadow out. Bring them over, and choose New Remark from Image in the review window's + button or the menu bar menu: each image opens in the editor in turn, at the size of the screen it was taken on.
 
 For each remark with a shape, Retouche also writes what Claude reads first: the whole capture with this remark highlighted and the others faded (`focus-<n>.png`), and a close-up of the spot at full resolution (`crop-<n>.png`).
 
 ### Review
 
-The menu bar menu starts with the remarks that wait for you, the latest first: choose one to open it. Review (⌘R while the menu is open) opens the review window. Waiting for You lists Claude's questions and the fixes to check, in every project; each project lists its active remarks, its closed ones, or all. A remark shows its capture with its shape, its note, where it was taken, and its history: Claude's messages, the files changed and the commit. Under it, the actions its status allows:
+Click the menu bar icon to open the review window. Its + button adds a remark: from the window just behind it, an image or a device. A right-click (or a Control-click) on the icon opens the menu, for the settings and the rest; it starts with the remarks that wait for you, the latest first: choose one to open it.
+
+Waiting for You lists Claude's questions and the fixes to check, in every project; each project lists its active remarks, its closed ones, or all. A remark shows its capture with its shape, its note, where it was taken, and its history: Claude's messages, the files changed and the commit. Under it, the actions its status allows:
 
 | Status | Actions |
 | --- | --- |
