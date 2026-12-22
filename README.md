@@ -98,7 +98,7 @@ open RetoucheApp/build/Build/Products/Release/Retouche.app
 
 **Checklists.** `/retouche:checklist` in Claude Code reads a diff (a commit, a branch, or the work in progress) and writes what to check by hand. It shows up in the review window: each item passes, fails or is skipped, and after a failure the next capture becomes its remark.
 
-**Adding to a remark.** Checking a fix that still does not work: capture the window, and in the editor choose Existing Remark. The capture, with what you draw on it, and your comment join that remark's history, and Reopen sends it back to Claude in the same step (for a question, it is your answer). While the review window shows a remark waiting for you, the editor picks it by default; the review window's + button always starts a new remark.
+**Adding to a remark.** Checking a fix that still does not work: capture the window, and in the editor choose Existing Remark. The capture, with what you draw on it, and your comment join that remark's history, and Reopen sends it back to Claude in the same step (for a question, it is your answer). A capture always starts as a new remark; once you choose Existing Remark, the one shown in the review window is already picked, when it belongs to the same project.
 
 **From a phone or a tablet.** New Remark from Device, in the review window's + button or the menu bar menu, captures the screen of an iPhone or an iPad connected by its cable, or of an Android device with USB debugging on (it uses the `adb` you have). macOS asks for the Camera permission for an iPhone or an iPad: it covers their screens, and Retouche never uses the Mac's camera. An Android capture knows the app in front, so a project's rule can match it.
 

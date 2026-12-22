@@ -20,8 +20,6 @@ struct PendingCapture: @unchecked Sendable {
     var clip: RecordedClip? = nil
     /// The page, when the browser extension tells it.
     var page: PageSnapshot? = nil
-    /// Asked with the review window's + button: a new remark, even while a remark to check is shown.
-    var isNewRemark = false
 }
 
 /// From the shortcut to a capture: picks the window, captures it and reads its context.
@@ -111,8 +109,7 @@ final class CaptureController {
                     sourcePID: behindRetouche ? nil : app?.processIdentifier,
                     startedAt: startedAt,
                     clip: clip,
-                    page: page,
-                    isNewRemark: behindRetouche
+                    page: page
                 ))
             } catch {
                 Self.showError(error)

@@ -201,12 +201,18 @@ enum DemoMode {
         pending.clip = clip(environment)
         do {
             let store = try SharedStore.open()
-            // `RETOUCHE_DEMO_ATTACH=MA-1`: as if the review window showed that remark.
-            let suggested = try environment["RETOUCHE_DEMO_ATTACH"].map { try store.detail(of: $0).item }
-            editor.show(
+            // `RETOUCHE_DEMO_SUGGEST=MA-1`: as if the review window showed that remark.
+            // `RETOUCHE_DEMO_ATTACH=MA-1`: and the user chose to add the capture to it.
+            let target = try environment["RETOUCHE_DEMO_ATTACH"].map { try store.detail(of: $0).item }
+            let suggested = try target ?? environment["RETOUCHE_DEMO_SUGGEST"].map { try store.detail(of: $0).item }
+            let model = editor.show(
                 pending, store: store, shapes: shapes("RETOUCHE_DEMO_SHAPES"), hidden: shapes("RETOUCHE_DEMO_HIDDEN"),
-                suggested: suggested, attach: suggested != nil, activate: !offscreen
+                suggested: suggested, activate: !offscreen
             )
+            if let target {
+                model.projectId = target.remark.projectId
+                model.destination = .existingRemark
+            }
             if offscreen, let window = editor.window {
                 window.setFrameOrigin(NSPoint(x: -20000, y: 0))
                 print("Demo window \(window.windowNumber)")

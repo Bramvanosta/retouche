@@ -32,18 +32,18 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
         panel?.makeKeyAndOrderFront(nil)
     }
 
-    /// `suggested`: the remark the review window shows, offered to add the capture to; with
-    /// `attach`, chosen.
+    /// `suggested`: the remark the review window shows, offered first when the user adds the capture
+    /// to an existing remark.
+    @discardableResult
     func show(
         _ pending: PendingCapture,
         store: RetoucheStore,
         shapes: [RetoucheCore.Shape] = [],
         hidden: [RetoucheCore.Shape] = [],
         suggested: RemarkItem? = nil,
-        attach: Bool = false,
         activate: Bool = true
-    ) {
-        let model = EditorModel(pending: pending, store: store, suggested: suggested, attach: attach)
+    ) -> EditorModel {
+        let model = EditorModel(pending: pending, store: store, suggested: suggested)
         model.canvas.items = shapes.map { DraftAnnotation(shape: $0) }
         model.canvas.hidden = hidden.map { DraftAnnotation(shape: $0) }
         let panel = EditorPanel(
@@ -95,6 +95,7 @@ final class EditorWindowController: NSObject, NSWindowDelegate {
         } else {
             panel.orderFrontRegardless()
         }
+        return model
     }
 
     /// The editor's window, for the demo mode of Debug builds.

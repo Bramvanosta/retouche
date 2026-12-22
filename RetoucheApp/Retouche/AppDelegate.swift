@@ -16,7 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var flashText: String?
     private var waitingTimer: Timer?
     /// Images chosen with New Remark from Image, opened in the editor one after the other.
-    private var imagesToOpen: [(url: URL, isNewRemark: Bool)] = []
+    private var imagesToOpen: [URL] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApplication.shared.mainMenu = MainMenu.make(settings: (self, #selector(openSettings)))
@@ -81,12 +81,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func showEditor(_ pending: PendingCapture) {
-        // Checking a fix in the review window: the capture is offered to that remark, and goes to it
-        // by default when the remark waits for the user, unless a new one was asked for.
+        // A capture makes a new remark, unless the user picks an existing one: the remark the review
+        // window shows is then offered first.
         let reviewed = WindowPresenter.shared.isShown(id: "review") ? review.shown?.detail.item : nil
-        let isWaiting = reviewed.map { [.readyForReview, .needsInfo].contains($0.remark.status) } ?? false
         do {
-            editor.show(pending, store: try SharedStore.open(), suggested: reviewed, attach: isWaiting && !pending.isNewRemark)
+            editor.show(pending, store: try SharedStore.open(), suggested: reviewed)
         } catch {
             CaptureController.showError(error)
         }
@@ -219,20 +218,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func addRemark(from source: NewRemarkSource) {
         switch source {
         case .windowBehind: capture.start(behindRetouche: true)
-        case .image: chooseImages(isNewRemark: true)
-        case .device: showDevices(isNewRemark: true)
+        case .image: newRemarkFromImage()
+        case .device: newRemarkFromDevice()
         }
     }
 
     @objc private func newRemarkFromImage() {
-        chooseImages(isNewRemark: false)
-    }
-
-    @objc private func newRemarkFromDevice() {
-        showDevices(isNewRemark: false)
-    }
-
-    private func chooseImages(isNewRemark: Bool) {
         let panel = NSOpenPanel()
         panel.title = "New Remark from Image"
         panel.message = "Choose screenshots: each one opens in the editor, one after the other."
@@ -241,16 +232,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         panel.allowsMultipleSelection = true
         NSApp.activate()
         guard panel.runModal() == .OK else { return }
-        imagesToOpen += panel.urls.map { ($0, isNewRemark) }
+        imagesToOpen += panel.urls
         openNextImage()
     }
 
-    private func showDevices(isNewRemark: Bool) {
+    @objc private func newRemarkFromDevice() {
         WindowPresenter.shared.show(id: "devices", title: "New Remark from Device") { [weak self] in
             DevicesView { pending in
                 WindowPresenter.shared.close(id: "devices")
-                var pending = pending
-                pending.isNewRemark = isNewRemark
                 self?.showEditor(pending)
             }
         }
@@ -258,11 +247,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func openNextImage() {
         guard !editor.isShown, !imagesToOpen.isEmpty else { return }
-        let (url, isNewRemark) = imagesToOpen.removeFirst()
+        let url = imagesToOpen.removeFirst()
         do {
-            var pending = try ImageImport.pending(from: url)
-            pending.isNewRemark = isNewRemark
-            showEditor(pending)
+            showEditor(try ImageImport.pending(from: url))
         } catch {
             CaptureController.showError(error, title: "Retouche could not open the image")
             openNextImage()

@@ -45,6 +45,8 @@ final class EditorModel {
     var destination: Destination = .newRemarks
     /// The remark the capture goes to, such as `MA-12`.
     var remarkID: String? { didSet { if remarkID != oldValue { reopen = true } } }
+    /// The remark the review window shows, chosen first when its project is the capture's.
+    private let suggestedID: String?
     /// The project's remarks the capture can go to: those waiting for the user first.
     private(set) var remarkChoices: [RemarkSummary] = []
     /// Reopen the remark, or answer its question, with the capture.
@@ -60,10 +62,11 @@ final class EditorModel {
 
     private static let lastProjectKey = "lastProjectId"
 
-    /// `suggested`: the remark the review window shows, offered first; with `attach`, chosen.
-    init(pending: PendingCapture, store: RetoucheStore, suggested: RemarkItem? = nil, attach: Bool = false) {
+    /// `suggested`: the remark the review window shows, picked first among the existing ones.
+    init(pending: PendingCapture, store: RetoucheStore, suggested: RemarkItem? = nil) {
         self.pending = pending
         self.store = store
+        suggestedID = suggested?.id
         steps = pending.clip?.steps ?? []
         consoleErrors = pending.page?.errors ?? []
         reloadProjects()
@@ -72,17 +75,12 @@ final class EditorModel {
         projectId = choice.projectId
         reason = choice.reason
         isCreatingProject = projects.isEmpty
-        if let suggested, attach, let project = projects.first(where: { $0.id == suggested.remark.projectId }) {
-            projectId = project.id
-            reason = .none
-            destination = .existingRemark
-        }
-        reloadRemarkChoices(preferring: suggested?.id)
+        reloadRemarkChoices()
     }
 
     /// The remarks of the project, for the capture to go to: those waiting for the user first,
     /// then the ones in progress, then the closed ones; the latest first in each.
-    func reloadRemarkChoices(preferring preferred: String? = nil) {
+    func reloadRemarkChoices() {
         guard let project else {
             remarkChoices = []
             remarkID = nil
@@ -96,10 +94,8 @@ final class EditorModel {
                 return (rank[a.status] ?? 3, b.updatedAt) < (rank[b.status] ?? 3, a.updatedAt)
             }
         let ids = remarkChoices.map(\.id)
-        if let preferred, ids.contains(preferred) {
-            remarkID = preferred
-        } else if remarkID.map(ids.contains) != true {
-            remarkID = ids.first
+        if remarkID.map(ids.contains) != true {
+            remarkID = suggestedID.flatMap { ids.contains($0) ? $0 : nil } ?? ids.first
         }
     }
 
