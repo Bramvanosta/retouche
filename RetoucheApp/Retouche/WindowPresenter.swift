@@ -32,6 +32,8 @@ final class WindowPresenter: NSObject, NSWindowDelegate {
 
     private func present(_ window: NSWindow, id: String) {
         window.delegate = self
+        // Left open on another Space, the window comes to the user instead of staying there.
+        window.collectionBehavior.insert(.moveToActiveSpace)
         window.identifier = NSUserInterfaceItemIdentifier(id)
         window.center()
         windows[id] = window
@@ -62,8 +64,11 @@ final class WindowPresenter: NSObject, NSWindowDelegate {
     }
 
     private func bringToFront(_ window: NSWindow) {
-        NSApp.activate()
+        // macOS may refuse to activate a menu bar app: its window would then open, or stay, behind the
+        // app in front, as if the click had done nothing. Ordering it regardless always shows it.
+        NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()
     }
 
     func windowWillClose(_ notification: Notification) {
